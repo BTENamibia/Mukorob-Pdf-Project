@@ -1,6 +1,6 @@
-# Mukorob PDF v0.10.1 — Bradz Internal Edition
+# Mukorob PDF v0.10.1 — Public Launch Candidate
 
-Mukorob PDF is a local-first PDF Reader & Editor for Bradz Trading Enterprises CC (BTE Namibia). The v0.10.1 build adds mobile camera scanning and refreshes the approved mobile/PWA icon.
+Mukorob PDF is a local-first PDF Reader & Editor developed by Bradz Trading Enterprises CC (BTE Namibia). The v0.10.1 build adds mobile camera scanning and refreshes the approved mobile/PWA icon.
 
 ## v0.10.1 — mobile scanning and official icon refresh
 
