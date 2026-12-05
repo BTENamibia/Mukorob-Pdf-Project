@@ -13,8 +13,8 @@ pdfjsLib.GlobalWorkerOptions.workerSrc =
 const DEFAULT_SETTINGS = {
   name: 'Mukorob PDF',
   tagline: 'PDF Reader & Editor',
-  logo: 'icons/mukorob-official-blue.jpg',
-  dashboardLogo: 'icons/mukorob-official-blue.jpg',
+  logo: 'icons/mukorob-blue-192.png?v=0.10.1',
+  dashboardLogo: 'icons/mukorob-blue-192.png?v=0.10.1',
   loginIconLogo: 'icons/mukorob-blue-192.png',
   loginBackgroundLogo: 'icons/mukorob-official-blue.jpg',
   primary: '#0759B5',
@@ -161,12 +161,16 @@ function applySettings() {
   $('#brandTag').textContent = s.tagline;
   $('#emptyTitle').textContent = s.name;
   $('#emptyTag').textContent = s.tagline;
-  const legacyLogos=['icons/mukorob-brand.jpg','icons/mukorob-icon.jpg','icons/mukorob-pdf-logo.jpg','mukorob-pdf-logo.jpg','icons/icon-192.png','icons/icon-512.png'];
+  const legacyLogos=['icons/mukorob-brand.jpg','icons/mukorob-icon.jpg','icons/mukorob-pdf-logo.jpg','mukorob-pdf-logo.jpg','icons/icon-192.png','icons/icon-512.png','icons/mukorob-official-blue.jpg'];
+  let migratedLogo=false;
   for(const key of ['logo','dashboardLogo','loginIconLogo','loginBackgroundLogo']) {
-    if(legacyLogos.includes(s[key]))s[key]=key==='loginIconLogo'?'icons/mukorob-blue-192.png':'icons/mukorob-official-blue.jpg';
+    if(legacyLogos.includes(s[key])){s[key]=(key==='loginBackgroundLogo'?'icons/mukorob-official-blue.jpg':'icons/mukorob-blue-192.png?v=0.10.1');migratedLogo=true;}
   }
-  const headerLogo = s.logo || 'icons/mukorob-official-blue.jpg';
+  if(!s.logo){s.logo='icons/mukorob-blue-192.png?v=0.10.1';migratedLogo=true;}
+  if(!s.dashboardLogo){s.dashboardLogo='icons/mukorob-blue-192.png?v=0.10.1';migratedLogo=true;}
+  const headerLogo = s.logo || 'icons/mukorob-blue-192.png?v=0.10.1';
   const dashboardLogo = s.dashboardLogo || headerLogo;
+  if(migratedLogo)saveSettings().catch(e=>console.warn('[Mukorob branding migration]',e));
   $('#brandLogo').src = headerLogo;
   $('#brandLogo').classList.toggle('official-logo',headerLogo==='icons/mukorob-official-blue.jpg');
   $('.empty-mark').src = dashboardLogo;
