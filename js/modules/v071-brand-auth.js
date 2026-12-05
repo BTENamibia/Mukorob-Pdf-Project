@@ -7,9 +7,9 @@
 
   function applyBranding() {
     const s = A.state?.settings || {};
-    const header = s.logo || 'icons/mukorob-official-blue.jpg';
-    const dashboard = s.dashboardLogo || 'icons/mukorob-official-blue.jpg';
-    const loginIcon = s.loginIconLogo || 'icons/mukorob-blue-192.png';
+    const header = s.logo || 'icons/mukorob-blue-192.png?v=0.10.1';
+    const dashboard = s.dashboardLogo || 'icons/mukorob-blue-192.png?v=0.10.1';
+    const loginIcon = s.loginIconLogo || 'icons/mukorob-blue-192.png?v=0.10.1';
     const loginBg = s.loginBackgroundLogo || 'icons/mukorob-official-blue.jpg';
 
     const brand = $('#brandLogo');
