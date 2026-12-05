@@ -16,4 +16,5 @@ assert.equal(manifest.version,'0.10.1');assert.equal(version,'0.10.1');assert.ma
 assert.match(html,/Rotate page anticlockwise 90/);assert.match(html,/Rotate page clockwise 90/);for(const id of ['btnPrint','btnCloseDocument','toolPageOrganizer','toolRotateLeft','toolRotateRight','mukorobPrintSurface','autosaveStatus','bootstrapView'])assert.match(html,new RegExp(`id=["']${id}["']`));
 const print=read('js/modules/print.js');assert.match(print,/window\.print\(\)/);assert.doesNotMatch(print,/window\.open\s*\(/);
 assert.match(read('install.ps1'),/DisplayVersion -Value '0\.10\.0'/);
-assert.match(app,/modules\/scanner\.js/);assert.match(core,/icons\/mukorob-blue-192\.png\?v=0\.10\.1/);\nconsole.log('Mukorob PDF v0.10.1 UI-regression-fix structural smoke tests: PASS');
+assert.match(app,/modules\/scanner\.js/);assert.match(core,/icons\/mukorob-blue-192\.png\?v=0\.10\.1/);
+console.log('Mukorob PDF v0.10.1 UI-regression-fix structural smoke tests: PASS');
