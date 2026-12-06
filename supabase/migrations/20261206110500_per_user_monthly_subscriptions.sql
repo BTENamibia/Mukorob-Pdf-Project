@@ -50,6 +50,8 @@ create table if not exists public.payment_events (
 );
 create index if not exists payment_events_user_received_idx
   on public.payment_events(user_id, received_at desc);
+create index if not exists payment_events_subscription_id_idx
+  on public.payment_events(subscription_id);
 
 alter table public.subscriptions enable row level security;
 alter table public.payment_events enable row level security;
