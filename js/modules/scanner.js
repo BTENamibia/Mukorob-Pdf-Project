@@ -169,9 +169,11 @@
       const jpeg=await new Promise(resolve=>output.toBlob(resolve,'image/jpeg',.88));
       if(!jpeg)throw new Error('Could not encode a scanned page.');
       const embedded=await doc.embedJpg(await jpeg.arrayBuffer());
-      const landscape=embedded.width>embedded.height;
-      const [pw,ph]=landscape?[841.89,595.28]:[595.28,841.89];
-      const scale=Math.min((pw-44)/embedded.width,(ph-44)/embedded.height);
+      // Preserve the captured page's aspect ratio instead of forcing it into A4.
+      const pointsPerPixel=0.75;
+      const pw=Math.max(144,Math.min(14400,embedded.width*pointsPerPixel));
+      const ph=Math.max(144,Math.min(14400,embedded.height*pointsPerPixel));
+      const scale=Math.min(pw/embedded.width,ph/embedded.height);
       const dw=embedded.width*scale,dh=embedded.height*scale;
       doc.addPage([pw,ph]).drawImage(embedded,{x:(pw-dw)/2,y:(ph-dh)/2,width:dw,height:dh});
     }
