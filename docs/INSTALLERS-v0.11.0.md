@@ -22,3 +22,6 @@ DO NOT create a second Super Admin or bypass backend authorization. Provision th
 6. Draw and upload signature and stamp, drag/resize/delete, undo, export PDF and inspect saved output.
 7. Compare text sharpness at 100%, 125%, 144%, 173%, 200% on mobile and Windows.
 8. All tools remain unrestricted under Free Testing Mode; payment gateway remains disconnected.
+
+## Current release gate (December 10, 2026)
+GitHub Actions can produce Windows and Android **test** artifacts. These are not production-certified. The UI and export tests must pass at the latest commit, and a physical Windows PC and Android phone must verify operating-system file associations, install behavior, rendering quality and camera/file-picker permissions before distribution. Central Supabase Super Admin activation is still pending: the existing owner must enter the privately held one-time bootstrap code on the original installation. No second Super Admin or bypass should be created. The public GitHub Pages deployment remains on v0.10.2 until the PR is reviewed and merged.
