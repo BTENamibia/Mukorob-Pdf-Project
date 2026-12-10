@@ -1839,6 +1839,8 @@ function wireV04UI() {
   document.addEventListener('click', (e) => {
     if (!e.target.closest('#toolsMenu') && !e.target.closest('#btnTools') && !e.target.closest('#btnPdfEdit')) $('#toolsMenu').hidden = true;
   });
+  $('#btnRotateLeft').addEventListener('click', () => { if(requirePermission('edit')) rotateCurrentPageAnticlockwise(); });
+  $('#btnRotateRight').addEventListener('click', () => { if(requirePermission('edit')) rotateCurrentPageClockwise(); });
   $('#toolRotateLeft').addEventListener('click', () => { $('#toolsMenu').hidden=true; rotateCurrentPageAnticlockwise(); });
   $('#toolRotateRight').addEventListener('click', () => { $('#toolsMenu').hidden=true; rotateCurrentPageClockwise(); });
   $('#toolDeletePage').addEventListener('click', () => { $('#toolsMenu').hidden=true; deleteCurrentPage(); });
@@ -2035,7 +2037,7 @@ function updateAuthUI(){
 }
 function applyPermissionUI(){
   const map={
-    '#btnPrint':'print','#btnPdfEdit':'edit','#btnESignature':'signature','#btnCompanyStamp':'stamp',
+    '#btnRotateLeft':'edit','#btnRotateRight':'edit','#btnPrint':'print','#btnPdfEdit':'edit','#btnESignature':'signature','#btnCompanyStamp':'stamp',
     '#btnDownload':'download','#btnTools':'edit','#btnProperties':'organize','#btnAnnotate':'annotate',
     '#btnExportAnnotated':'annotate','#toolRotateLeft':'edit','#toolRotateRight':'edit','#toolDeletePage':'edit',
     '#toolMovePage':'edit','#toolExtract':'edit','#toolMerge':'edit','#toolSaveAs':'download','#toolProperties':'organize',
@@ -2047,6 +2049,7 @@ function applyPermissionUI(){
   if($('#btnPrint')) $('#btnPrint').disabled=!state.pdfDoc || !hasPermission('print');
   if($('#btnPrintMobile')) { $('#btnPrintMobile').style.display=hasPermission('print')?'':'none'; $('#btnPrintMobile').disabled=!state.pdfDoc || !hasPermission('print'); }
   if($('#btnDownload')) $('#btnDownload').disabled=!state.pdfDoc || !hasPermission('download');
+  for(const id of ['#btnRotateLeft','#btnRotateRight']) if($(id)) $(id).disabled=!state.pdfDoc || !hasPermission('edit');
   if($('#btnPdfEdit')) $('#btnPdfEdit').disabled=!state.pdfDoc || !hasPermission('edit');
   if($('#btnESignature')) $('#btnESignature').disabled=!state.pdfDoc || !hasPermission('signature');
   if($('#btnCompanyStamp')) $('#btnCompanyStamp').disabled=!state.pdfDoc || !hasPermission('stamp');
@@ -2221,7 +2224,7 @@ renderPage=function(pageNum,force=false){
       const cssViewport=page.getViewport({scale,rotation:rot});
       // Native device resolution with a strict per-page bitmap budget.
       const maxPixels=window.innerWidth<720?6_000_000:12_000_000;
-      const outputScale=Math.min(2.5,Math.max(1,window.devicePixelRatio||1),Math.sqrt(maxPixels/(cssViewport.width*cssViewport.height)));
+      const outputScale=Math.min(2.5,Math.max(2,window.devicePixelRatio||1),Math.sqrt(maxPixels/(cssViewport.width*cssViewport.height)));
       const viewport=page.getViewport({scale:scale*outputScale,rotation:rot});
       const canvas=document.createElement('canvas');canvas.className='page-canvas';
       canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);canvas.style.width='100%';canvas.style.height='100%';
