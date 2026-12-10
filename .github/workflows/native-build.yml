@@ -1,7 +1,5 @@
 name: Mukorob PDF native installers
 on:
-  push:
-    branches: [release/v0.11.0-integration]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -32,9 +30,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
-      - name: Install Android API
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Confirm Android SDK installed on runner
+        run: test -d "$ANDROID_HOME/platforms/android-35" && test -d "$ANDROID_HOME/build-tools/35.0.0"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
