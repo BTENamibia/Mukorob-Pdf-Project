@@ -2041,7 +2041,9 @@ function updateAuthUI(){
   const bar=$('#identityBar');
   if(bar){
     $('#identityUser').textContent=u ? (u.role==='superadmin' ? 'SUPER ADMIN · '+displayName : displayName+' · '+u.id) : '';
-    $('#identityCompany').textContent=workspaceCompany ? workspaceCompany+' - Internal Workplace' : (u ? 'Mukorob Internal Workplace' : '');
+    $('#identityCompany').textContent=u?.role==='superadmin' && u.authProvider!=='supabase'
+      ? 'LOCAL ONLY — Activate central account for Windows, Android & Web'
+      : (workspaceCompany ? workspaceCompany+' - Internal Workplace' : (u ? 'Mukorob Internal Workplace' : ''));
     bar.hidden=!u;
   }
   applyPermissionUI();
@@ -2075,7 +2077,16 @@ async function consumePendingLaunchFiles() {
 
 async function initMukorobAuth(){
   const count=await userCount();
-  if(count===0){ showAuth('bootstrap'); }
+  if(count===0){
+    // A fresh Windows/Android installation must not create a second, device-local
+    // Super Admin. Only the original owner may activate their single central
+    // account using the one-time server-controlled bootstrap.
+    showAuth('login');
+    if($('#loginError')){
+      $('#loginError').textContent='Use your Mukorob central account. The existing Super Admin must first activate central sign-in on their original device.';
+      $('#loginError').hidden=false;
+    }
+  }
   else if(await restoreSession()){ $('#authModal').hidden=true; updateAuthUI(); await renderRecentList(); await consumePendingLaunchFiles(); }
   else { showAuth('login'); updateAuthUI(); }
 }
