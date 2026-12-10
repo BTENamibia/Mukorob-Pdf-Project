@@ -13,8 +13,8 @@ pdfjsLib.GlobalWorkerOptions.workerSrc =
 const DEFAULT_SETTINGS = {
   name: 'Mukorob PDF',
   tagline: 'PDF Reader & Editor',
-  logo: 'icons/mukorob-blue-192.png?v=0.10.2',
-  dashboardLogo: 'icons/mukorob-blue-192.png?v=0.10.2',
+  logo: 'icons/mukorob-blue-192.png?v=0.11.0',
+  dashboardLogo: 'icons/mukorob-blue-192.png?v=0.11.0',
   loginIconLogo: 'icons/mukorob-blue-192.png',
   loginBackgroundLogo: 'icons/mukorob-official-blue.jpg',
   primary: '#0759B5',
@@ -164,11 +164,11 @@ function applySettings() {
   const legacyLogos=['icons/mukorob-brand.jpg','icons/mukorob-icon.jpg','icons/mukorob-pdf-logo.jpg','mukorob-pdf-logo.jpg','icons/icon-192.png','icons/icon-512.png','icons/mukorob-official-blue.jpg'];
   let migratedLogo=false;
   for(const key of ['logo','dashboardLogo','loginIconLogo','loginBackgroundLogo']) {
-    if(legacyLogos.includes(s[key])){s[key]=(key==='loginBackgroundLogo'?'icons/mukorob-official-blue.jpg':'icons/mukorob-blue-192.png?v=0.10.2');migratedLogo=true;}
+    if(legacyLogos.includes(s[key])){s[key]=(key==='loginBackgroundLogo'?'icons/mukorob-official-blue.jpg':'icons/mukorob-blue-192.png?v=0.11.0');migratedLogo=true;}
   }
-  if(!s.logo){s.logo='icons/mukorob-blue-192.png?v=0.10.2';migratedLogo=true;}
-  if(!s.dashboardLogo){s.dashboardLogo='icons/mukorob-blue-192.png?v=0.10.2';migratedLogo=true;}
-  const headerLogo = s.logo || 'icons/mukorob-blue-192.png?v=0.10.2';
+  if(!s.logo){s.logo='icons/mukorob-blue-192.png?v=0.11.0';migratedLogo=true;}
+  if(!s.dashboardLogo){s.dashboardLogo='icons/mukorob-blue-192.png?v=0.11.0';migratedLogo=true;}
+  const headerLogo = s.logo || 'icons/mukorob-blue-192.png?v=0.11.0';
   const dashboardLogo = s.dashboardLogo || headerLogo;
   if(migratedLogo)saveSettings().catch(e=>console.warn('[Mukorob branding migration]',e));
   $('#brandLogo').src = headerLogo;
