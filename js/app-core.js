@@ -967,7 +967,12 @@ function addAnnotation(a) {
 function undoAnnotation() {
   const last = state.undoStack.pop();
   if (!last) return;
-  if (last.op === 'add') {
+  if (last.op === 'delete') {
+    const index=Math.max(0,Math.min(last.index,state.annotations.length));
+    state.annotations.splice(index,0,last.annotation);
+    state.redoStack.push({op:'delete',annotation:last.annotation,index});
+    drawAnnotationsForPage(last.annotation.page);
+  } else if (last.op === 'add') {
     const idx = state.annotations.findIndex((x) => x.id === last.id);
     if (idx > -1) {
       const [removed] = state.annotations.splice(idx, 1);
@@ -980,8 +985,14 @@ function undoAnnotation() {
 function redoAnnotation() {
   const last = state.redoStack.pop();
   if (!last) return;
-  state.annotations.push(last.annotation);
-  state.undoStack.push({ op: 'add', id: last.annotation.id });
+  if(last.op==='delete'){
+    const idx=state.annotations.findIndex(x=>x.id===last.annotation.id);
+    if(idx>=0)state.annotations.splice(idx,1);
+    state.undoStack.push({op:'delete',annotation:last.annotation,index:last.index});
+  }else{
+    state.annotations.push(last.annotation);
+    state.undoStack.push({ op: 'add', id: last.annotation.id });
+  }
   drawAnnotationsForPage(last.annotation.page);
   persistAnnotations();
 }
