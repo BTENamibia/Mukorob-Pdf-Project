@@ -194,17 +194,17 @@ function makeInteractive(pageNum, a, layer) {
 
   /* Exactly one visual child for each annotation. Signature text is isolated
      in this one node; it is never copied into the core canvas/text layer. */
-  if (a.type === 'signature') {
+  if (a.type === 'signature' && !a.src) {
     const text = document.createElement('div');
     text.className = 'v07-signature-visual';
     text.dataset.signatureText = 'true';
     text.textContent = a.text || 'Signature';
     text.style.color = a.color || '#0B4F8A';
     el.appendChild(text);
-  } else if (a.type === 'stamp') {
+  } else if (a.src) {
     const img = document.createElement('img');
     img.src = a.src || '';
-    img.alt = 'Company stamp';
+    img.alt = a.type;
     img.draggable = false;
     el.appendChild(img);
   }
@@ -215,6 +215,12 @@ function makeInteractive(pageNum, a, layer) {
   handle.setAttribute('aria-label', 'Resize ' + a.type);
   el.appendChild(handle);
 
+  const remove=document.createElement('button');
+  remove.type='button';remove.textContent='×';remove.title='Remove '+a.type;remove.setAttribute('aria-label',remove.title);
+  remove.style.cssText='position:absolute;right:0;top:0;z-index:2;background:#a52222;color:white;border:0;min-width:24px;min-height:24px';
+  remove.addEventListener('pointerdown',e=>e.stopPropagation());
+  remove.addEventListener('click',e=>{e.stopPropagation();if(!requirePermission(a.type))return;const i=state.annotations.findIndex(x=>x.id===a.id);if(i<0)return;state.annotations.splice(i,1);selected=null;persistAnnotations();A.drawAnnotationsForPage(pageNum);decoratePage(pageNum);toast('Removed.');});
+  el.appendChild(remove);
   const startInteraction = e => {
     if (e.button !== undefined && e.button !== 0) return;
     e.preventDefault();
@@ -337,8 +343,8 @@ function onLayerPointerDown(e, layer) {
   e.stopImmediatePropagation();
 
   if (placement.type === 'signature') {
-    const text = prompt('Type the signature name or initials:');
-    if (text?.trim()) addPlaced('signature', pageNum, pt, null, text.trim());
+    if(placement.src) addPlaced('signature',pageNum,pt,placement.src);
+    else {const text=prompt('Type the signature name or initials:');if(text?.trim())addPlaced('signature',pageNum,pt,null,text.trim());}
     cancelPlacement();
   } else if (placement.type === 'stamp') {
     addPlaced('stamp', pageNum, pt, placement.src);
@@ -375,12 +381,12 @@ function wire() {
 
   $('#btnESignature')?.addEventListener('click', e => {
     e.stopImmediatePropagation();
-    beginPlacement('signature');
+    chooseSignature();
   }, true);
   $('#toolESignature')?.addEventListener('click', e => {
     e.stopImmediatePropagation();
     $('#toolsMenu').hidden = true;
-    beginPlacement('signature');
+    chooseSignature();
   }, true);
   $('#btnCompanyStamp')?.addEventListener('click', e => {
     e.stopImmediatePropagation();
@@ -401,6 +407,25 @@ function wire() {
     if (e.key === 'Escape' && placement) cancelPlacement();
   });
   window.addEventListener('resize', decorateAll);
+}
+
+function chooseSignature() {
+  if(!state.pdfDoc || !requirePermission('signature')) return;
+  const dialog=document.createElement('dialog');
+  const title=document.createElement('h3');title.textContent='Create signature';dialog.append(title);
+  const canvas=document.createElement('canvas');canvas.width=600;canvas.height=200;canvas.style.cssText='display:block;width:min(75vw,400px);height:auto;border:1px solid #888;touch-action:none;background:white';dialog.append(canvas);
+  const ctx=canvas.getContext('2d');ctx.strokeStyle='#0B4F8A';ctx.lineWidth=4;ctx.lineCap='round';let drawing=false,ink=false;
+  const point=e=>{const r=canvas.getBoundingClientRect();return [(e.clientX-r.left)*canvas.width/r.width,(e.clientY-r.top)*canvas.height/r.height];};
+  canvas.onpointerdown=e=>{drawing=true;canvas.setPointerCapture(e.pointerId);ctx.beginPath();ctx.moveTo(...point(e));};
+  canvas.onpointermove=e=>{if(drawing){ctx.lineTo(...point(e));ctx.stroke();ink=true;}};
+  canvas.onpointerup=canvas.onpointercancel=()=>{drawing=false;};
+  const close=()=>dialog.close();
+  const button=(label,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;dialog.append(b);};
+  button('Use drawing',()=>{if(ink){beginPlacement('signature',canvas.toDataURL('image/png'));close();}});
+  button('Clear',()=>{ctx.clearRect(0,0,600,200);ink=false;});
+  button('Type signature',()=>{beginPlacement('signature');close();});
+  const input=document.createElement('input');input.type='file';input.accept='image/png,image/jpeg';input.setAttribute('aria-label','Upload signature image');input.onchange=()=>{const f=input.files[0];if(!f||!['image/png','image/jpeg'].includes(f.type)||f.size>10000000)return toast('Choose a PNG or JPEG under 10 MB.');const rd=new FileReader();rd.onload=()=>{beginPlacement('signature',rd.result);close();};rd.readAsDataURL(f);};dialog.append(input);
+  button('Cancel',close);dialog.addEventListener('close',()=>dialog.remove(),{once:true});document.body.append(dialog);dialog.showModal();
 }
 
 async function chooseStamp() {
