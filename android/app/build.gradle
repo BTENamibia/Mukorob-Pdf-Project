@@ -1,0 +1,32 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'com.mukorob.pdf'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.mukorob.pdf'
+        minSdk 26
+        targetSdk 35
+        versionCode 110
+        versionName '0.11.0'
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+dependencies { implementation 'androidx.webkit:webkit:1.12.1' }
+
+/* The signed/web-tested application is bundled locally, rather than loading
+   an arbitrary remote website. User PDFs are supplied through content URIs. */
+tasks.register('syncWebAssets', Copy) {
+    from(rootProject.file('..')) {
+        include '*.html', '*.js', '*.css', '*.webmanifest', '*.png', '*.jpg', '*.jpeg', '*.txt'
+        include 'js/**', 'css/**', 'icons/**', 'vendor/**'
+        exclude 'node_modules/**', '.git/**', '.github/**', 'android/**', 'tests/**'
+    }
+    into('src/main/assets/app')
+}
+tasks.register('syncLauncherIcon', Copy) {
+    from(rootProject.file('../icons/mukorob-blue-512.png'))
+    into('src/main/res/drawable-nodpi')
+    rename('mukorob-blue-512.png', 'ic_mukorob.png')
+}
+tasks.named('preBuild').configure { dependsOn('syncWebAssets', 'syncLauncherIcon') }

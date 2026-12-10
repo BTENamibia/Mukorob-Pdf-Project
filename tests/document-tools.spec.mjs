@@ -5,7 +5,7 @@ async function fixture(){const doc=await lib.PDFDocument.create();doc.addPage([6
 async function tools(page){await page.locator('#btnTools').click();await page.locator('#toolDocumentTools').click();}
 test('official logo renders and all reading themes remain usable',async({page},testInfo)=>{
  await openTestPdf(page,await fixture());
- await expect(page.locator('#brandLogo')).toHaveAttribute('src','icons/mukorob-blue-192.png?v=0.10.1');
+ await expect(page.locator('#brandLogo')).toHaveAttribute('src','icons/mukorob-blue-192.png?v=0.11.0');
  expect(await page.locator('#brandLogo').evaluate(img=>img.complete&&img.naturalWidth===192)).toBe(true);
  for(const theme of ['dark','light','sepia','contrast']){
   await page.evaluate(t=>{const A=window.MukorobApp;A.state.settings.theme=t;A.applySettings();},theme);

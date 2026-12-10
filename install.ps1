@@ -41,19 +41,26 @@ New-Item -Path 'HKCU:\Software\Classes\MukorobPDF\shell\open\command' -Force|Out
 Set-ItemProperty -Path 'HKCU:\Software\Classes\MukorobPDF' -Name '(default)' -Value 'Mukorob PDF document'
 $openCmd='"'+(Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe')+'" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "'+$ps+'" "%1"'
 Set-ItemProperty -Path 'HKCU:\Software\Classes\MukorobPDF\shell\open\command' -Name '(default)' -Value $openCmd
-New-Item -Path 'HKCU:\Software\Classes\.pdf' -Force|Out-Null
-Set-ItemProperty -Path 'HKCU:\Software\Classes\.pdf' -Name '(default)' -Value 'MukorobPDF'
+# Register as a selectable PDF handler. Windows owns the user's default-app choice.
+New-Item -Path 'HKCU:\Software\Classes\.pdf\OpenWithProgids' -Force|Out-Null
+New-ItemProperty -Path 'HKCU:\Software\Classes\.pdf\OpenWithProgids' -Name 'MukorobPDF' -PropertyType None -Force|Out-Null
+New-Item -Path 'HKCU:\Software\MukorobPDF\Capabilities\FileAssociations' -Force|Out-Null
+Set-ItemProperty -Path 'HKCU:\Software\MukorobPDF\Capabilities' -Name 'ApplicationName' -Value 'Mukorob PDF'
+Set-ItemProperty -Path 'HKCU:\Software\MukorobPDF\Capabilities' -Name 'ApplicationDescription' -Value 'Mukorob PDF Reader & Editor'
+Set-ItemProperty -Path 'HKCU:\Software\MukorobPDF\Capabilities\FileAssociations' -Name '.pdf' -Value 'MukorobPDF'
+New-Item -Path 'HKCU:\Software\RegisteredApplications' -Force|Out-Null
+Set-ItemProperty -Path 'HKCU:\Software\RegisteredApplications' -Name 'MukorobPDF' -Value 'Software\MukorobPDF\Capabilities'
 
 # Uninstall entry for this-user installation.
 New-Item -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\MukorobPDF' -Force|Out-Null
 Set-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\MukorobPDF' -Name DisplayName -Value 'Mukorob PDF'
-Set-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\MukorobPDF' -Name DisplayVersion -Value '0.10.1'
+Set-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\MukorobPDF' -Name DisplayVersion -Value '0.11.0'
 Set-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\MukorobPDF' -Name Publisher -Value 'Bradz Trading Enterprises CC'
 Set-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\MukorobPDF' -Name UninstallString -Value ('powershell.exe -NoProfile -ExecutionPolicy Bypass -File "'+(Join-Path $dest 'uninstall.ps1')+'"')
 
 Write-Host 'Mukorob PDF installed to:' $dest
 Write-Host 'Desktop shortcut:' $desktop
-Write-Host 'PDF association: current Windows user'
+Write-Host 'PDF Open With registration: current Windows user. Choose Mukorob PDF in Windows Default apps if desired.'
 if(-not $edge){Write-Host 'Microsoft Edge was not found; the installed shortcut will open the browser fallback.'}
 Start-Process powershell.exe -WindowStyle Hidden -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',$serve,'-Port','8787')
 Start-Sleep -Milliseconds 700

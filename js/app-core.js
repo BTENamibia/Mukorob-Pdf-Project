@@ -13,8 +13,8 @@ pdfjsLib.GlobalWorkerOptions.workerSrc =
 const DEFAULT_SETTINGS = {
   name: 'Mukorob PDF',
   tagline: 'PDF Reader & Editor',
-  logo: 'icons/mukorob-blue-192.png?v=0.10.2',
-  dashboardLogo: 'icons/mukorob-blue-192.png?v=0.10.2',
+  logo: 'icons/mukorob-blue-192.png?v=0.11.0',
+  dashboardLogo: 'icons/mukorob-blue-192.png?v=0.11.0',
   loginIconLogo: 'icons/mukorob-blue-192.png',
   loginBackgroundLogo: 'icons/mukorob-official-blue.jpg',
   primary: '#0759B5',
@@ -164,11 +164,11 @@ function applySettings() {
   const legacyLogos=['icons/mukorob-brand.jpg','icons/mukorob-icon.jpg','icons/mukorob-pdf-logo.jpg','mukorob-pdf-logo.jpg','icons/icon-192.png','icons/icon-512.png','icons/mukorob-official-blue.jpg'];
   let migratedLogo=false;
   for(const key of ['logo','dashboardLogo','loginIconLogo','loginBackgroundLogo']) {
-    if(legacyLogos.includes(s[key])){s[key]=(key==='loginBackgroundLogo'?'icons/mukorob-official-blue.jpg':'icons/mukorob-blue-192.png?v=0.10.2');migratedLogo=true;}
+    if(legacyLogos.includes(s[key])){s[key]=(key==='loginBackgroundLogo'?'icons/mukorob-official-blue.jpg':'icons/mukorob-blue-192.png?v=0.11.0');migratedLogo=true;}
   }
-  if(!s.logo){s.logo='icons/mukorob-blue-192.png?v=0.10.2';migratedLogo=true;}
-  if(!s.dashboardLogo){s.dashboardLogo='icons/mukorob-blue-192.png?v=0.10.2';migratedLogo=true;}
-  const headerLogo = s.logo || 'icons/mukorob-blue-192.png?v=0.10.2';
+  if(!s.logo){s.logo='icons/mukorob-blue-192.png?v=0.11.0';migratedLogo=true;}
+  if(!s.dashboardLogo){s.dashboardLogo='icons/mukorob-blue-192.png?v=0.11.0';migratedLogo=true;}
+  const headerLogo = s.logo || 'icons/mukorob-blue-192.png?v=0.11.0';
   const dashboardLogo = s.dashboardLogo || headerLogo;
   if(migratedLogo)saveSettings().catch(e=>console.warn('[Mukorob branding migration]',e));
   $('#brandLogo').src = headerLogo;
@@ -967,7 +967,12 @@ function addAnnotation(a) {
 function undoAnnotation() {
   const last = state.undoStack.pop();
   if (!last) return;
-  if (last.op === 'add') {
+  if (last.op === 'delete') {
+    const index=Math.max(0,Math.min(last.index,state.annotations.length));
+    state.annotations.splice(index,0,last.annotation);
+    state.redoStack.push({op:'delete',annotation:last.annotation,index});
+    drawAnnotationsForPage(last.annotation.page);
+  } else if (last.op === 'add') {
     const idx = state.annotations.findIndex((x) => x.id === last.id);
     if (idx > -1) {
       const [removed] = state.annotations.splice(idx, 1);
@@ -980,8 +985,14 @@ function undoAnnotation() {
 function redoAnnotation() {
   const last = state.redoStack.pop();
   if (!last) return;
-  state.annotations.push(last.annotation);
-  state.undoStack.push({ op: 'add', id: last.annotation.id });
+  if(last.op==='delete'){
+    const idx=state.annotations.findIndex(x=>x.id===last.annotation.id);
+    if(idx>=0)state.annotations.splice(idx,1);
+    state.undoStack.push({op:'delete',annotation:last.annotation,index:last.index});
+  }else{
+    state.annotations.push(last.annotation);
+    state.undoStack.push({ op: 'add', id: last.annotation.id });
+  }
   drawAnnotationsForPage(last.annotation.page);
   persistAnnotations();
 }
@@ -1839,6 +1850,8 @@ function wireV04UI() {
   document.addEventListener('click', (e) => {
     if (!e.target.closest('#toolsMenu') && !e.target.closest('#btnTools') && !e.target.closest('#btnPdfEdit')) $('#toolsMenu').hidden = true;
   });
+  $('#btnRotateLeft').addEventListener('click', () => { if(requirePermission('edit')) rotateCurrentPageAnticlockwise(); });
+  $('#btnRotateRight').addEventListener('click', () => { if(requirePermission('edit')) rotateCurrentPageClockwise(); });
   $('#toolRotateLeft').addEventListener('click', () => { $('#toolsMenu').hidden=true; rotateCurrentPageAnticlockwise(); });
   $('#toolRotateRight').addEventListener('click', () => { $('#toolsMenu').hidden=true; rotateCurrentPageClockwise(); });
   $('#toolDeletePage').addEventListener('click', () => { $('#toolsMenu').hidden=true; deleteCurrentPage(); });
@@ -2028,14 +2041,16 @@ function updateAuthUI(){
   const bar=$('#identityBar');
   if(bar){
     $('#identityUser').textContent=u ? (u.role==='superadmin' ? 'SUPER ADMIN · '+displayName : displayName+' · '+u.id) : '';
-    $('#identityCompany').textContent=workspaceCompany ? workspaceCompany+' - Internal Workplace' : (u ? 'Mukorob Internal Workplace' : '');
+    $('#identityCompany').textContent=u?.role==='superadmin' && u.authProvider!=='supabase'
+      ? 'LOCAL ONLY — Activate central account for Windows, Android & Web'
+      : (workspaceCompany ? workspaceCompany+' - Internal Workplace' : (u ? 'Mukorob Internal Workplace' : ''));
     bar.hidden=!u;
   }
   applyPermissionUI();
 }
 function applyPermissionUI(){
   const map={
-    '#btnPrint':'print','#btnPdfEdit':'edit','#btnESignature':'signature','#btnCompanyStamp':'stamp',
+    '#btnRotateLeft':'edit','#btnRotateRight':'edit','#btnPrint':'print','#btnPdfEdit':'edit','#btnESignature':'signature','#btnCompanyStamp':'stamp',
     '#btnDownload':'download','#btnTools':'edit','#btnProperties':'organize','#btnAnnotate':'annotate',
     '#btnExportAnnotated':'annotate','#toolRotateLeft':'edit','#toolRotateRight':'edit','#toolDeletePage':'edit',
     '#toolMovePage':'edit','#toolExtract':'edit','#toolMerge':'edit','#toolSaveAs':'download','#toolProperties':'organize',
@@ -2047,6 +2062,7 @@ function applyPermissionUI(){
   if($('#btnPrint')) $('#btnPrint').disabled=!state.pdfDoc || !hasPermission('print');
   if($('#btnPrintMobile')) { $('#btnPrintMobile').style.display=hasPermission('print')?'':'none'; $('#btnPrintMobile').disabled=!state.pdfDoc || !hasPermission('print'); }
   if($('#btnDownload')) $('#btnDownload').disabled=!state.pdfDoc || !hasPermission('download');
+  for(const id of ['#btnRotateLeft','#btnRotateRight']) if($(id)) $(id).disabled=!state.pdfDoc || !hasPermission('edit');
   if($('#btnPdfEdit')) $('#btnPdfEdit').disabled=!state.pdfDoc || !hasPermission('edit');
   if($('#btnESignature')) $('#btnESignature').disabled=!state.pdfDoc || !hasPermission('signature');
   if($('#btnCompanyStamp')) $('#btnCompanyStamp').disabled=!state.pdfDoc || !hasPermission('stamp');
@@ -2061,7 +2077,16 @@ async function consumePendingLaunchFiles() {
 
 async function initMukorobAuth(){
   const count=await userCount();
-  if(count===0){ showAuth('bootstrap'); }
+  if(count===0){
+    // A fresh Windows/Android installation must not create a second, device-local
+    // Super Admin. Only the original owner may activate their single central
+    // account using the one-time server-controlled bootstrap.
+    showAuth('login');
+    if($('#loginError')){
+      $('#loginError').textContent='Use your Mukorob central account. The existing Super Admin must first activate central sign-in on their original device.';
+      $('#loginError').hidden=false;
+    }
+  }
   else if(await restoreSession()){ $('#authModal').hidden=true; updateAuthUI(); await renderRecentList(); await consumePendingLaunchFiles(); }
   else { showAuth('login'); updateAuthUI(); }
 }
@@ -2221,7 +2246,7 @@ renderPage=function(pageNum,force=false){
       const cssViewport=page.getViewport({scale,rotation:rot});
       // Native device resolution with a strict per-page bitmap budget.
       const maxPixels=window.innerWidth<720?6_000_000:12_000_000;
-      const outputScale=Math.min(2.5,Math.max(1,window.devicePixelRatio||1),Math.sqrt(maxPixels/(cssViewport.width*cssViewport.height)));
+      const outputScale=Math.min(2.5,Math.max(2,window.devicePixelRatio||1),Math.sqrt(maxPixels/(cssViewport.width*cssViewport.height)));
       const viewport=page.getViewport({scale:scale*outputScale,rotation:rot});
       const canvas=document.createElement('canvas');canvas.className='page-canvas';
       canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);canvas.style.width='100%';canvas.style.height='100%';

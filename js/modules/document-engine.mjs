@@ -24,7 +24,7 @@ export function visiblePoint(x, y, width, height, rotation=0) {
 
 export async function exportWorkingPdf(lib, bytes, rotations, annotations) {
   const doc=await lib.PDFDocument.load(bytes);
-  const font=annotations.some(a=>a.type==='signature')?await doc.embedFont(lib.StandardFonts.HelveticaOblique):null;
+  const font=annotations.some(a=>a.type==='signature'&&!a.src)?await doc.embedFont(lib.StandardFonts.HelveticaOblique):null;
   const regular=annotations.some(a=>a.type==='note'&&a.text)?await doc.embedFont(lib.StandardFonts.Helvetica):null;
   const images=new Map();
   for(const [index,page] of doc.getPages().entries()) {
@@ -42,13 +42,13 @@ export async function exportWorkingPdf(lib, bytes, rotations, annotations) {
       const rect=a.rect;if(!rect)continue;
       const anchor=point(rect.x,rect.y+rect.h),w=rect.w*W,h=rect.h*H,rotate=lib.degrees(rotation);
       if(a.type==='highlight')page.drawRectangle({...anchor,width:w,height:h,rotate,color,opacity:.35});
-      else if(a.type==='signature') {
+      else if(a.type==='signature'&&!a.src) {
         const text=a.text||'Signature';const size=Math.min(Math.max(1,h*.72),w/font.widthOfTextAtSize(text,1));
         page.drawText(text,{...point(rect.x,rect.y+rect.h*.78),font,size,rotate,color});
       }else if(a.type==='note') {
         page.drawRectangle({...point(rect.x,rect.y+10/H),width:10,height:10,rotate,color});
         if(a.text)page.drawText(a.text.slice(0,90),{...point(rect.x+14/W,rect.y+10/H),size:8,font:regular,rotate,color});
-      }else if(a.type==='stamp'&&a.src) {
+      }else if((a.type==='stamp'||a.type==='signature')&&a.src) {
         let image=images.get(a.src);
         if(!image){const match=a.src.match(/^data:image\/(png|jpe?g);base64,(.+)$/i);if(!match)throw new Error('Unsupported stamp image.');
           const data=Uint8Array.from(atob(match[2]),c=>c.charCodeAt(0));image=match[1].toLowerCase()==='png'?await doc.embedPng(data):await doc.embedJpg(data);images.set(a.src,image);}

@@ -37,6 +37,15 @@ for(const rotation of [0,90,180,270]){
  const W=rotation%180?800:600,H=rotation%180?600:800,p=visiblePoint(.1*W,.2*H,600,800,rotation);
  assert.ok(stream.includes(`${p.x} ${p.y} m`),`ink point maps correctly at ${rotation} degrees`);
 }
+// Drawn/uploaded PNG signatures must be written as images, not substituted with text.
+{
+ const picture=await lib.PDFDocument.create();picture.addPage([600,800]);
+ const src='data:image/png;base64,'+png.toString('base64');
+ const annotated=await lib.PDFDocument.load(await exportWorkingPdf(lib,await picture.save(),new Map(),[
+  {page:1,type:'signature',src,rect:{x:.15,y:.22,w:.35,h:.12}}
+ ]));
+ assert.match(contents(annotated.getPage(0)),/Do/,'image signature must be embedded');
+}
 const manifest=JSON.parse(fs.readFileSync(new URL('../manifest.webmanifest',import.meta.url)));
 for(const icon of manifest.icons){const data=fs.readFileSync(new URL('../'+icon.src,import.meta.url));assert.equal(data.subarray(1,4).toString(),'PNG');assert.equal(icon.sizes,`${data.readUInt32BE(16)}x${data.readUInt32BE(20)}`);}
 console.log('Document workflows: form filling/flattening, images, decorations, all rotation exports and icon sizes PASS');

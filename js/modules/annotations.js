@@ -181,6 +181,21 @@ function finishInteraction(kind, pageNum, a) {
   requestAnimationFrame(() => decoratePage(pageNum));
 }
 
+function removeAnnotation(a,pageNum) {
+  if(!requirePermission(a.type))return;
+  const index=state.annotations.findIndex(x=>x.id===a.id);
+  if(index<0)return;
+  const removed=state.annotations.splice(index,1)[0];
+  state.undoStack.push({op:'delete',annotation:structuredClone(removed),index});
+  state.redoStack=[];
+  selected=null;
+  persistAnnotations();
+  A.drawAnnotationsForPage(pageNum);
+  decoratePage(pageNum);
+  writeAudit('annotation-deleted',{file:state.fileName,page:pageNum,type:a.type,id:a.id});
+  toast('Removed. Use Undo to restore it.');
+}
+
 function makeInteractive(pageNum, a, layer) {
   const rect = normalRect(a.rect);
   a.rect = rect;
@@ -194,17 +209,17 @@ function makeInteractive(pageNum, a, layer) {
 
   /* Exactly one visual child for each annotation. Signature text is isolated
      in this one node; it is never copied into the core canvas/text layer. */
-  if (a.type === 'signature') {
+  if (a.type === 'signature' && !a.src) {
     const text = document.createElement('div');
     text.className = 'v07-signature-visual';
     text.dataset.signatureText = 'true';
     text.textContent = a.text || 'Signature';
     text.style.color = a.color || '#0B4F8A';
     el.appendChild(text);
-  } else if (a.type === 'stamp') {
+  } else if (a.src) {
     const img = document.createElement('img');
     img.src = a.src || '';
-    img.alt = 'Company stamp';
+    img.alt = a.type;
     img.draggable = false;
     el.appendChild(img);
   }
@@ -215,6 +230,12 @@ function makeInteractive(pageNum, a, layer) {
   handle.setAttribute('aria-label', 'Resize ' + a.type);
   el.appendChild(handle);
 
+  const remove=document.createElement('button');
+  remove.type='button';remove.textContent='×';remove.title='Remove '+a.type;remove.setAttribute('aria-label',remove.title);
+  remove.style.cssText='position:absolute;right:0;top:0;z-index:2;background:#a52222;color:white;border:0;min-width:24px;min-height:24px';
+  remove.addEventListener('pointerdown',e=>e.stopPropagation());
+  remove.addEventListener('click',e=>{e.stopPropagation();removeAnnotation(a,pageNum);});
+  el.appendChild(remove);
   const startInteraction = e => {
     if (e.button !== undefined && e.button !== 0) return;
     e.preventDefault();
@@ -285,17 +306,7 @@ function makeInteractive(pageNum, a, layer) {
   el.addEventListener('pointercancel', endInteraction);
   el.addEventListener('lostpointercapture', endInteraction);
 
-  el.addEventListener('dblclick', e => {
-    e.stopPropagation();
-    if (!confirm('Remove this ' + a.type + '?')) return;
-    const i = state.annotations.findIndex(x => x.id === a.id);
-    if (i > -1) state.annotations.splice(i, 1);
-    if (selected === a) selected = null;
-    persistAnnotations();
-    A.drawAnnotationsForPage(pageNum);
-    decoratePage(pageNum);
-    toast('Removed.');
-  });
+  el.addEventListener('dblclick',e=>{e.stopPropagation();if(confirm('Remove this '+a.type+'?'))removeAnnotation(a,pageNum);});
 
   layer.appendChild(el);
   return el;
@@ -337,8 +348,8 @@ function onLayerPointerDown(e, layer) {
   e.stopImmediatePropagation();
 
   if (placement.type === 'signature') {
-    const text = prompt('Type the signature name or initials:');
-    if (text?.trim()) addPlaced('signature', pageNum, pt, null, text.trim());
+    if(placement.src) addPlaced('signature',pageNum,pt,placement.src);
+    else if(placement.text) addPlaced('signature',pageNum,pt,null,placement.text);
     cancelPlacement();
   } else if (placement.type === 'stamp') {
     addPlaced('stamp', pageNum, pt, placement.src);
@@ -375,12 +386,12 @@ function wire() {
 
   $('#btnESignature')?.addEventListener('click', e => {
     e.stopImmediatePropagation();
-    beginPlacement('signature');
+    chooseSignature();
   }, true);
   $('#toolESignature')?.addEventListener('click', e => {
     e.stopImmediatePropagation();
     $('#toolsMenu').hidden = true;
-    beginPlacement('signature');
+    chooseSignature();
   }, true);
   $('#btnCompanyStamp')?.addEventListener('click', e => {
     e.stopImmediatePropagation();
@@ -403,11 +414,42 @@ function wire() {
   window.addEventListener('resize', decorateAll);
 }
 
-async function chooseStamp() {
-  if (!requirePermission('stamp')) return;
-  const src = await getUserStamp();
-  if (src) beginPlacement('stamp', src);
-  else $('#stampInput')?.click();
+function chooseSignature(){chooseVisual('signature');}
+function chooseStamp(){chooseVisual('stamp');}
+async function chooseVisual(type){
+  if(!state.pdfDoc||!requirePermission(type))return;
+  const dialog=document.createElement('dialog');
+  dialog.className='mk-signing-dialog';
+  const title=document.createElement('h3');title.textContent=type==='signature'?'Create signature':'Create company stamp';dialog.append(title);
+  const hint=document.createElement('p');hint.textContent='Draw with your mouse or finger, upload PNG/JPEG, or use an existing stamp.';dialog.append(hint);
+  const canvas=document.createElement('canvas');canvas.width=600;canvas.height=220;canvas.className='mk-signing-canvas';dialog.append(canvas);
+  const ctx=canvas.getContext('2d');ctx.strokeStyle='#0B4F8A';ctx.lineWidth=5;ctx.lineCap='round';ctx.lineJoin='round';
+  let drawing=false,ink=false;
+  const point=e=>{const r=canvas.getBoundingClientRect();return[(e.clientX-r.left)*canvas.width/r.width,(e.clientY-r.top)*canvas.height/r.height];};
+  canvas.addEventListener('pointerdown',e=>{e.preventDefault();drawing=true;ink=true;canvas.setPointerCapture(e.pointerId);const p=point(e);ctx.beginPath();ctx.moveTo(...p);ctx.lineTo(p[0]+.1,p[1]+.1);ctx.stroke();});
+  canvas.addEventListener('pointermove',e=>{if(!drawing)return;e.preventDefault();ctx.lineTo(...point(e));ctx.stroke();});
+  canvas.addEventListener('pointerup',()=>drawing=false);
+  canvas.addEventListener('pointercancel',()=>drawing=false);
+  const controls=document.createElement('div');controls.className='mk-signing-controls';dialog.append(controls);
+  const button=(label,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.className='text-btn';b.addEventListener('click',fn);controls.append(b);return b;};
+  const use=(src,text=null)=>{if(type==='stamp'&&src)saveUserStamp(src).catch(e=>console.warn('Stamp storage',e));beginPlacement(type,src,text);dialog.close();};
+  button('Use drawing',()=>{if(!ink)return toast('Draw on the canvas first.');use(canvas.toDataURL('image/png'));});
+  button('Clear',()=>{ctx.clearRect(0,0,canvas.width,canvas.height);ink=false;});
+  if(type==='signature'){
+    const typed=document.createElement('input');typed.type='text';typed.maxLength=100;typed.placeholder='Or type your name';typed.setAttribute('aria-label','Typed signature');dialog.append(typed);
+    button('Use typed signature',()=>{const name=typed.value.trim();if(!name)return toast('Type your signature name.');use(null,name);});
+  }else{
+    const stored=await getUserStamp().catch(()=>null);
+    if(stored)button('Use saved stamp',()=>use(stored));
+  }
+  const input=document.createElement('input');input.type='file';input.accept='image/png,image/jpeg';input.setAttribute('aria-label','Upload '+type+' image');input.onchange=()=>{
+    const f=input.files?.[0];if(!f)return;
+    if(!['image/png','image/jpeg'].includes(f.type)||f.size>10_000_000)return toast('Choose a PNG/JPEG under 10 MB.');
+    const rd=new FileReader();rd.onload=()=>use(rd.result);rd.onerror=()=>toast('Image could not be loaded.');rd.readAsDataURL(f);
+  };dialog.append(input);
+  button('Cancel',()=>dialog.close());
+  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  document.body.append(dialog);dialog.showModal();
 }
 
 async function uploadUserStamp() {
@@ -421,6 +463,7 @@ window.addEventListener('DOMContentLoaded', () => {
     e.stopImmediatePropagation();
     const f = e.target.files?.[0];
     if (!f) return;
+    if (!['image/png','image/jpeg'].includes(f.type) || f.size > 10_000_000) return toast('Choose a PNG/JPEG under 10 MB.');
     const rd = new FileReader();
     rd.onload = async () => {
       await saveUserStamp(rd.result);

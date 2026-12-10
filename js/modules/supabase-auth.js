@@ -57,19 +57,6 @@
     return local;
   }
 
-  async function ensureProfile(authUser, localUser) {
-    const { data: existing } = await client.from('profiles').select('*').eq('id', authUser.id).maybeSingle();
-    if (existing) return existing;
-    const { data, error } = await client.from('profiles').insert({
-      id: authUser.id,
-      user_id: localUser.id,
-      full_name: localUser.fullName || localUser.id,
-      role: localUser.role === 'superadmin' ? 'superadmin' : 'staff',
-      active: true
-    }).select().single();
-    if (error) throw error;
-    return data;
-  }
 
   async function centralLogin(id, password) {
     const normalized = A.normalizeId(id);
@@ -101,8 +88,8 @@
               body:JSON.stringify({action:'bootstrap_superadmin',bootstrapToken,userId:normalized,fullName:localForBootstrap.fullName||'Super Admin',password})
             });
             const payload=await res.json().catch(()=>({}));
-            localStorage.setItem(bootstrapAttemptKey, 'attempted');
             if (!res.ok) throw new Error(payload.error || 'Central Super Admin activation failed.');
+            localStorage.setItem(bootstrapAttemptKey, 'activated');
             const signedIn = await client.auth.signInWithPassword({email:centralEmail(normalized),password});
             data = signedIn.data;
             error = signedIn.error;
@@ -117,9 +104,8 @@
 
     if (!error && data?.user) {
       const bundle = await profileFor(data.user.id);
-      const local = await A.getUser(normalized);
-      const profile = await ensureProfile(data.user, local);
-      applyCentralIdentity(data.user, profile, bundle.memberships);
+      if (!bundle.profile) throw new Error('Central account has not been provisioned by Mukorob Administration.');
+      applyCentralIdentity(data.user, bundle.profile, bundle.memberships);
       await A.writeAudit('central-login', {userId: normalized});
       return true;
     }
@@ -131,7 +117,7 @@
     if (local && !local.disabled) {
       const localHash = await A.hashPassword(password, local.passwordSalt);
       if (localHash === local.passwordHash) {
-        A.state.auth.user = local;
+        A.state.auth.user = {...local, authProvider:'local'};
         A.state.auth.session = crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + '-' + Math.random();
         localStorage.setItem('mukorob-pdf-session-v1', JSON.stringify({
           id: local.id,
@@ -145,7 +131,8 @@
           centralAuthStatus: error?.message || 'central-account-not-provisioned'
         });
         A.updateZoomControls();
-        window.dispatchEvent(new CustomEvent('mukorob:auth-changed', {detail:{user:local}}));
+        window.dispatchEvent(new CustomEvent('mukorob:auth-changed', {detail:{user:A.state.auth.user}}));
+        A.toast('Local-only account: activate central sign-in on your original device to use the same account everywhere.');
         return true;
       }
     }
