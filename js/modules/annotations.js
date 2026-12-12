@@ -9,6 +9,9 @@ const DB = A.db;
 
 let placement = null;
 let selected = null;
+let copied = null;
+const permissionFor = type => type==='text'?'annotate':type;
+const visualType = a => ['signature','stamp','text'].includes(a.type);
 let drag = null;
 let resize = null;
 let observer = null;
@@ -77,7 +80,7 @@ function normalizedToCss(rect) {
 
 function hitAnnotation(pageNum, x, y) {
   const items = state.annotations.filter(a =>
-    a.page === pageNum && (a.type === 'signature' || a.type === 'stamp')
+    a.page === pageNum && visualType(a)
   );
   for (let i = items.length - 1; i >= 0; i--) {
     const r = normalRect(items[i].rect);
@@ -88,9 +91,10 @@ function hitAnnotation(pageNum, x, y) {
 
 function beginPlacement(type, src = null, text = null, color = '#0B4F8A', initials = false) {
   if (!state.pdfDoc) return toast('Open a PDF first.');
-  const perm = type === 'signature' ? 'signature' : 'stamp';
+  const perm = permissionFor(type);
   if (!requirePermission(perm)) return;
   placement = { type, src, text, color, initials };
+  state.activeTool='select';
   selected = null;
   $('#annotToolbar').hidden = true;
   $('#pagesContainer').classList.add('placing-annotation');
@@ -184,7 +188,7 @@ function finishInteraction(kind, pageNum, a) {
 }
 
 function removeAnnotation(a,pageNum) {
-  if(!requirePermission(a.type))return;
+  if(!requirePermission(permissionFor(a.type)))return;
   const index=state.annotations.findIndex(x=>x.id===a.id);
   if(index<0)return;
   const removed=state.annotations.splice(index,1)[0];
@@ -211,9 +215,10 @@ function makeInteractive(pageNum, a, layer) {
 
   /* Exactly one visual child for each annotation. Signature text is isolated
      in this one node; it is never copied into the core canvas/text layer. */
-  if (a.type === 'signature' && !a.src) {
+  if ((a.type === 'signature'||a.type==='text') && !a.src) {
     const text = document.createElement('div');
-    text.className = 'v07-signature-visual';
+    text.className = a.type==='text'?'mk-inserted-text':'v07-signature-visual';
+    if(a.type==='text'){text.style.fontSize=(a.fontSize||12)*layer.getBoundingClientRect().height/(state.baseViewport?.height||792)+'px';}
     text.dataset.signatureText = 'true';
     text.textContent = a.text || 'Signature';
     text.style.color = a.color || '#0B4F8A';
@@ -226,6 +231,7 @@ function makeInteractive(pageNum, a, layer) {
     el.appendChild(img);
   }
 
+  const copy=document.createElement('button');copy.type='button';copy.className='mk-copy-annotation';copy.textContent='Copy';copy.title='Copy annotation';copy.addEventListener('pointerdown',e=>e.stopPropagation());copy.addEventListener('click',e=>{e.stopPropagation();copyAnnotation(a);});el.append(copy);
   const handle = document.createElement('span');
   handle.className = 'v07-resize-handle';
   handle.title = 'Resize';
@@ -326,7 +332,7 @@ function decoratePage(pageNum) {
   layer.querySelectorAll('.v07-annotation-control').forEach(e => e.remove());
 
   const annotations = state.annotations.filter(a =>
-    a.page === pageNum && (a.type === 'signature' || a.type === 'stamp')
+    a.page === pageNum && visualType(a)
   );
   const seen = new Set();
   annotations.forEach(a => {
@@ -355,6 +361,7 @@ function onLayerPointerDown(e, layer) {
   e.preventDefault();
   e.stopImmediatePropagation();
 
+  if(placement.template){const a=structuredClone(placement.template);a.id=crypto.randomUUID();a.page=pageNum;a.rect=normalRect({...a.rect,x:pt.x-a.rect.w/2,y:pt.y-a.rect.h/2});a.createdAt=Date.now();state.annotations.push(a);state.undoStack.push({op:'add',id:a.id});state.redoStack=[];selected=a;persistAnnotations();A.drawAnnotationsForPage(pageNum);decoratePage(pageNum);cancelPlacement();return;}
   if (placement.type === 'signature') {
     if(placement.src) addPlaced('signature',pageNum,pt,placement.src,null,placement.color,placement.initials);
     else if(placement.text) addPlaced('signature',pageNum,pt,null,placement.text,placement.color,placement.initials);
@@ -379,6 +386,8 @@ function wire() {
   pages.addEventListener('dblclick',e=>{if(!placement&&!e.target.closest('.v07-remove-handle'))clearSelection();},true);
   let lastTap=null;
   pages.addEventListener('pointerup',e=>{if(e.pointerType!=='touch'||placement||e.target.closest('.v07-remove-handle'))return;const now=performance.now();if(lastTap&&now-lastTap.t<400&&Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y)<25){clearSelection();lastTap=null;}else lastTap={t:now,x:e.clientX,y:e.clientY};},true);
+  for(const [id,fn] of [['toolSigningLibrary',()=>openLibrary()],['toolPasteAnnotation',pasteAnnotation],['toolInsertText',insertText]])$('#'+id)?.addEventListener('click',()=>{$('#toolsMenu').hidden=true;fn();});
+  document.addEventListener('keydown',e=>{if(e.target.closest?.('input,textarea,select,[contenteditable],dialog')||!state.pdfDoc||!(e.ctrlKey||e.metaKey))return;if(e.key.toLowerCase()==='c'&&selected&&state.annotations.includes(selected)){e.preventDefault();copyAnnotation(selected);}if(e.key.toLowerCase()==='v'&&copied?.owner===A.currentUserId?.()){e.preventDefault();pasteAnnotation();}});
   let queued = false;
   let decorating = false;
   observer = new MutationObserver(() => {
@@ -425,6 +434,12 @@ function wire() {
   window.addEventListener('resize', decorateAll);
 }
 
+function copyAnnotation(a){if(!requirePermission(permissionFor(a.type)))return;copied={owner:A.currentUserId?.(),item:structuredClone(a)};toast('Copied. Go to another page and choose Paste annotation or Ctrl+V.');}
+function pasteAnnotation(){if(!copied||copied.owner!==A.currentUserId?.())return toast('Copy an annotation first.');const a=copied.item;beginPlacement(a.type,a.src,a.text,a.color,a.initials);if(placement)placement.template=a;}
+function insertText(){if(!state.pdfDoc||!requirePermission('annotate'))return;const d=document.createElement('dialog');d.className='mk-signing-dialog';d.innerHTML='<h3>Insert text</h3><label>Text <input maxlength="200" aria-label="Insert text"></label><label>Size (pt) <input type="number" min="6" max="72" value="12"></label><label>Colour <input type="color" value="#000000"></label><div class="mk-signing-controls"><button type="button">Place text</button><button type="button">Cancel</button></div>';const [input,size,color]=d.querySelectorAll('input');const [place,cancel]=d.querySelectorAll('button');place.onclick=()=>{const text=input.value.trim();if(!text)return;const fontSize=Math.max(6,Math.min(72,Number(size.value)||12));beginPlacement('text',null,text,color.value);if(placement)placement.template={type:'text',text,color:color.value,fontSize,rect:{w:Math.min(.9,Math.max(.08,text.length*fontSize*.55/(state.baseViewport?.width||612))),h:fontSize*1.4/(state.baseViewport?.height||792)}};d.close();};cancel.onclick=()=>d.close();d.onclose=()=>d.remove();document.body.append(d);d.showModal();}
+async function libraryItems(owner){return (await DB.get('settings','signingLibrary:'+owner))?.value||[];}
+async function saveLibrary(item){const owner=A.currentUserId?.();if(!owner)return;const items=await libraryItems(owner);items.push({...item,id:crypto.randomUUID()});await DB.put('settings',{key:'signingLibrary:'+owner,userId:owner,value:items,updatedAt:Date.now()});}
+async function openLibrary(){const owner=A.currentUserId?.();if(!owner)return toast('Sign in first.');const d=document.createElement('dialog');d.className='mk-signing-dialog';const title=document.createElement('h3');title.textContent='My signing library';d.append(title);const items=await libraryItems(owner);const button=(label,fn,parent=d)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;parent.append(b);};for(const item of items){const row=document.createElement('div');row.className='mk-signing-controls';const label=document.createElement('span');label.textContent=item.name;row.append(label);if(item.src){const img=document.createElement('img');img.src=item.src;img.style.cssText='width:100px;height:45px;object-fit:contain;background:white';row.append(img);}button('Use',()=>{if(owner!==A.currentUserId?.())return;beginPlacement(item.type,item.src,item.text,item.color,item.initials);d.close();},row);button('Delete',async()=>{if(owner!==A.currentUserId?.()||!confirm('Remove saved item?'))return;await DB.put('settings',{key:'signingLibrary:'+owner,userId:owner,value:(await libraryItems(owner)).filter(x=>x.id!==item.id),updatedAt:Date.now()});row.remove();},row);d.append(row);}button('Add signature / initials',()=>{d.close();chooseVisual('signature');});button('Add stamp',()=>{d.close();chooseVisual('stamp');});button('Close',()=>d.close());d.onclose=()=>d.remove();document.body.append(d);d.showModal();}
 function chooseSignature(){chooseVisual('signature');}
 function chooseStamp(){chooseVisual('stamp');}
 async function chooseVisual(type){
@@ -449,7 +464,9 @@ async function chooseVisual(type){
     const mode=document.createElement('select');mode.setAttribute('aria-label','Signature or initials');for(const [value,label] of [['signature','Signature'],['initials','Initials']]){const o=document.createElement('option');o.value=value;o.textContent=label;mode.append(o);}mode.onchange=()=>{initials=mode.value==='initials';};options.append(mode);
     const label=document.createElement('label');label.textContent='Ink colour ';const picker=document.createElement('input');picker.type='color';picker.value=color;picker.setAttribute('aria-label','Ink colour');picker.oninput=()=>{color=picker.value;ctx.strokeStyle=color;ctx.globalCompositeOperation='source-in';ctx.fillStyle=color;ctx.fillRect(0,0,canvas.width,canvas.height);ctx.globalCompositeOperation='source-over';};label.append(picker);options.append(label);dialog.insertBefore(options,canvas);
   }
-  const use=(src,text=null)=>{if(type==='stamp'&&src)saveUserStamp(src).catch(e=>console.warn('Stamp storage',e));beginPlacement(type,src,text,color,initials);dialog.close();};
+  const libraryButton=document.createElement('button');libraryButton.type='button';libraryButton.textContent='My signing library';libraryButton.onclick=()=>{dialog.close();openLibrary();};dialog.append(libraryButton);
+  const saveLabel=document.createElement('label');const saveCheck=document.createElement('input');saveCheck.type='checkbox';saveCheck.checked=true;saveLabel.append(saveCheck,' Save to my library');dialog.append(saveLabel);
+  const use=(src,text=null)=>{if(saveCheck.checked){const name=prompt('Name this saved item',initials?'My initials':type==='stamp'?'My stamp':'My signature');if(name?.trim())saveLibrary({name:name.trim(),type,src,text,color,initials}).catch(()=>toast('Could not save to library.'));}if(type==='stamp'&&src)saveUserStamp(src).catch(e=>console.warn('Stamp storage',e));beginPlacement(type,src,text,color,initials);dialog.close();};
   button('Use drawing',()=>{if(!ink)return toast('Draw on the canvas first.');use(canvas.toDataURL('image/png'));});
   button('Clear',()=>{ctx.clearRect(0,0,canvas.width,canvas.height);ink=false;});
   if(type==='signature'){
