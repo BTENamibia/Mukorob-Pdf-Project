@@ -535,8 +535,10 @@ async function downloadCurrentPdf() {
   if(button)button.dataset.downloading='1';
   try{
     const edited=hasWorkingEdits();
+    const expected=state.annotations.length;
     const name=state.fileName||'document.pdf';
-    const bytes=edited?await buildWorkingPdfBytes():state.fileBytesForExport;
+    const bytes=await buildWorkingPdfBytes();
+    if(expected && !edited)throw new Error('Annotation state mismatch');
     const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
     const a=document.createElement('a');a.href=url;a.download=edited?name.replace(/\.pdf$/i,'')+' (Mukorob edited).pdf':name;
     document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
@@ -2384,7 +2386,10 @@ function canExportWorkingPdf() {
 async function buildWorkingPdfBytes() {
   if(!state.fileBytesForExport)return null;
   if(!window.MukorobPdfEngine)throw new Error('Document tools are still loading.');
-  return window.MukorobPdfEngine.exportWorkingPdf(PDFLib,state.fileBytesForExport,state.pageRotations,state.annotations);
+  const annotations=structuredClone(state.annotations);
+  const rotations=new Map(state.pageRotations);
+  const bytes=await window.MukorobPdfEngine.exportWorkingPdf(PDFLib,state.fileBytesForExport,rotations,annotations);
+  return bytes;
 }
 
 function hasWorkingEdits() { return hasRotationEdits() || state.annotations.length>0; }
