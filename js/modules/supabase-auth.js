@@ -78,7 +78,7 @@
     if (error) {
       const localForBootstrap = await A.getUser(normalized);
       const bootstrapAttemptKey = 'mukorob-central-superadmin-bootstrap-v2';
-      if (localForBootstrap?.role === 'superadmin' && !localStorage.getItem(bootstrapAttemptKey)) {
+      if (localForBootstrap?.role === 'superadmin' && !localForBootstrap.disabled && await A.hashPassword(password,localForBootstrap.passwordSalt)===localForBootstrap.passwordHash && !localStorage.getItem(bootstrapAttemptKey)) {
         const bootstrapToken = window.prompt('Mukorob Central Admin activation code (one time):');
         if (bootstrapToken) {
           try {
@@ -276,7 +276,31 @@
     } catch(e){ console.error(e); A.toast(e.message||'Could not register central user.'); }
   }
 
+  async function activateOwner(){
+    const u=A.state.auth.user;
+    if(!u||u.role!=='superadmin')throw Error('Sign in as your existing local Super Admin first.');
+    if(u.authProvider==='supabase')return A.toast('Central Super Admin is already connected.');
+    const local=await A.getUser(A.normalizeId(u.id));
+    if(!local||local.disabled||local.role!=='superadmin')throw Error('Original local owner account not found.');
+    const d=document.createElement('dialog');d.className='mk-signing-dialog';
+    d.innerHTML='<h3>Activate Central Super Admin</h3><p>Enter your existing password and private one-time activation code.</p><label>Existing password <input type="password" autocomplete="current-password"></label><label>Activation code <input type="password" autocomplete="off"></label><p role="status"></p><button type="button">Activate</button><button type="button">Cancel</button>';
+    const [pw,code]=d.querySelectorAll('input'),[go,cancel]=d.querySelectorAll('button'),status=d.querySelector('[role=status]');
+    cancel.onclick=()=>d.close();d.onclose=()=>{pw.value='';code.value='';d.remove();};
+    go.onclick=async()=>{go.disabled=true;try{
+      if(A.state.auth.user?.id!==u.id)throw Error('Account changed. Reopen activation.');
+      if(await A.hashPassword(pw.value,local.passwordSalt)!==local.passwordHash)throw Error('Existing password is incorrect.');
+      if(pw.value.length<8||!code.value.trim())throw Error('An activation code and password of at least 8 characters are required.');
+      const res=await fetch(SUPABASE_URL+'/functions/v1/mukorob-admin',{method:'POST',headers:{'Content-Type':'application/json','apikey':SUPABASE_KEY},body:JSON.stringify({action:'bootstrap_superadmin',bootstrapToken:code.value.trim(),userId:A.normalizeId(u.id),fullName:local.fullName||'Super Admin',password:pw.value})});
+      const result=await res.json();if(!res.ok||!result.ok)throw Error(result.error||'Activation failed.');
+      await centralLogin(u.id,pw.value);if(A.state.auth.user?.authProvider!=='supabase')throw Error('Account created but central sign-in failed. Sign in again.');
+      localStorage.setItem('mukorob-central-superadmin-bootstrap-v2','activated');d.close();A.toast('Central Super Admin activated.');
+    }catch(e){status.textContent=e.message;}finally{go.disabled=false;}};
+    document.body.append(d);d.showModal();
+  }
   function interceptUI() {
+    const activation=document.querySelector('#toolActivateCentral');
+    if(activation&&!activation.dataset.wired){activation.dataset.wired='1';activation.onclick=()=>{document.querySelector('#toolsMenu').hidden=true;activateOwner().catch(e=>A.toast(e.message));};}
+
     const form = document.querySelector('#userManagementSection .user-form-grid');
     if(form && !document.querySelector('#newUserCompany')){
       const select=document.createElement('select'); select.id='newUserCompany'; select.title='Company / workplace';
@@ -332,7 +356,7 @@
 
   window.MukorobRefreshUsers = refreshCentralUsers;
   window.MukorobRefreshCompanies = refreshCompanies;
-  window.MukorobSupabase = {client, centralLogin, centralLogout, restoreCentral, provisionUser, refreshCentralUsers};
+  window.MukorobSupabase = {get client(){return client;}, centralLogin, centralLogout, restoreCentral, provisionUser, refreshCentralUsers};
 
   const boot = async () => {
     try { await initSupabase(); } catch (e) { console.error('[Mukorob Supabase] client load failed', e); return; }
