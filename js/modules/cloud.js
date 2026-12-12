@@ -1,0 +1,31 @@
+const A=window.MukorobApp;
+const bucket='mukorob-cloud';
+async function cloud(){
+ const c=window.MukorobSupabase?.client;
+ if(!c||A.state.auth.user?.authProvider!=='supabase')throw Error('Sign in with your central account first.');
+ const {data,error}=await c.auth.getUser();if(error||!data.user)throw Error('Central session unavailable.');
+ const uid=data.user.id, store=c.storage.from(bucket);
+ const d=document.createElement('dialog');d.className='mk-signing-dialog';
+ const add=(tag,text,parent=d)=>{const e=document.createElement(tag);e.textContent=text;parent.append(e);return e;};
+ add('h3','Mukorob Cloud');add('p','Private PDF snapshots. Saving does not remove local files. Edits are flattened into the PDF.');
+ const status=add('p','');status.setAttribute('role','status');
+ const save=add('button','Save current PDF to Cloud'), close=add('button','Close'), list=add('div','');
+ let busy=false,offset=0;
+ const run=async(fn)=>{if(busy)return;busy=true;save.disabled=true;try{const {data,error}=await c.auth.getUser();if(error||data.user?.id!==uid||A.state.auth.user?.authProvider!=='supabase')throw Error('Account changed. Reopen Cloud.');await fn();}catch(e){status.textContent=e.message;}finally{busy=false;save.disabled=false;}};
+ async function refresh(){
+  const {data,error}=await store.list(uid,{limit:50,offset,sortBy:{column:'created_at',order:'desc'}});if(error)throw error;
+  list.replaceChildren();if(!data.length)add('p','No cloud PDFs on this page.',list);
+  for(const f of data){if(!f.id||!f.name.endsWith('.pdf'))continue;const row=add('div','',list);const name=f.name.replace(/^[0-9a-f-]{36}--/,'');add('span',name+' ',row);const b=add('button','Open',row);b.onclick=()=>run(async()=>{if(!A.requirePermission('open'))return;const {data,error}=await store.download(uid+'/'+f.name);if(error)throw error;await A.openFile(new File([data],name,{type:'application/pdf'}));d.close();});}
+  const prev=add('button','Previous',list),next=add('button','Next',list);prev.disabled=offset===0;next.disabled=data.length<50;prev.onclick=()=>run(async()=>{offset=Math.max(0,offset-50);await refresh();});next.onclick=()=>run(async()=>{offset+=50;await refresh();});
+ }
+ save.onclick=()=>run(async()=>{if(!A.state.fileBytesForExport)throw Error('Open a PDF first.');if(!A.requirePermission('download'))return;for(const a of A.state.annotations){if(!A.requirePermission(a.type==='signature'?'signature':a.type==='stamp'?'stamp':'annotate'))return;}
+ const name=(A.state.fileName||'Document.pdf').replace(/[^a-zA-Z0-9._ -]/g,'_').slice(0,120).replace(/\.pdf$/i,'')+'.pdf';
+ if(!confirm('Upload a private PDF snapshot to Mukorob Cloud?'))return;
+ const bytes=await A.buildWorkingPdfBytes();if(!bytes)throw Error('PDF export failed.');
+ if(bytes.byteLength>52428800)throw Error('Pilot supports PDFs up to 50 MB.');
+ const {data,error}=await c.auth.getUser();if(error||data.user?.id!==uid)throw Error('Account changed.');
+ const {error:uploadError}=await store.upload(uid+'/'+crypto.randomUUID()+'--'+name,new Blob([bytes],{type:'application/pdf'}),{contentType:'application/pdf',upsert:false});if(uploadError)throw uploadError;
+ status.textContent='Saved to Cloud.';offset=0;await refresh();});
+ close.onclick=()=>d.close();d.onclose=()=>d.remove();document.body.append(d);d.showModal();await run(refresh);
+}
+document.querySelector('#toolCloud')?.addEventListener('click',()=>{document.querySelector('#toolsMenu').hidden=true;cloud().catch(e=>A.toast(e.message));});
