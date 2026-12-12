@@ -250,7 +250,7 @@ function wireGlobalUI() {
       e.currentTarget.blur();
     }
   });
-  $('#btnDownload').addEventListener('click', downloadOriginalPdf);
+  $('#btnDownload').addEventListener('click', downloadCurrentPdf);
   $('#btnCloseDocument').addEventListener('click', closeDocument);
   $('#btnCloseMobile').addEventListener('click', closeDocument);
   $('#btnFullscreen').addEventListener('click', toggleFullscreen);
@@ -526,6 +526,24 @@ async function fitPage() {
   const page=await state.pdfDoc.getPage(state.currentPage);
   const viewport=page.getViewport({scale:1,rotation:state.pageRotations.get(state.currentPage)??page.rotate});
   setScale(Math.min(Math.max(240,$('#viewer').clientWidth-40)/viewport.width,Math.max(240,$('#viewer').clientHeight-40)/viewport.height));
+}
+
+async function downloadCurrentPdf() {
+  if(!canExportWorkingPdf()||!state.fileBytesForExport)return;
+  const button=$('#btnDownload');
+  if(button?.dataset.downloading)return;
+  if(button)button.dataset.downloading='1';
+  try{
+    const edited=hasWorkingEdits();
+    const name=state.fileName||'document.pdf';
+    const bytes=edited?await buildWorkingPdfBytes():state.fileBytesForExport;
+    const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
+    const a=document.createElement('a');a.href=url;a.download=edited?name.replace(/\.pdf$/i,'')+' (Mukorob edited).pdf':name;
+    document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+    toast(edited?'Edited PDF download started.':'PDF download started.');
+    await writeAudit(edited?'download-edited':'download',{file:name});
+  }catch(err){console.error(err);toast('Could not download edited PDF. Your edits have been retained.');}
+  finally{if(button)delete button.dataset.downloading;}
 }
 
 function downloadOriginalPdf() {
@@ -1861,6 +1879,7 @@ function wireV04UI() {
   $('#toolSaveAs').addEventListener('click', () => { $('#toolsMenu').hidden=true; saveCurrentPdfAs(); });
   $('#toolProperties').addEventListener('click', () => { $('#toolsMenu').hidden=true; showProperties(); });
   $('#toolDownload').addEventListener('click', () => { $('#toolsMenu').hidden=true; $('#btnDownload').click(); });
+  $('#toolDownloadOriginal')?.addEventListener('click',()=>{$('#toolsMenu').hidden=true;downloadOriginalPdf();});
   $('#toolFullscreen').addEventListener('click', () => { $('#toolsMenu').hidden=true; $('#btnFullscreen').click(); });
   $('#toolTheme').addEventListener('click', () => { $('#toolsMenu').hidden=true; $('#btnTheme').click(); });
   $('#toolLogin').addEventListener('click', () => { $('#toolsMenu').hidden=true; showAuth('login'); });
@@ -2054,7 +2073,7 @@ function applyPermissionUI(){
     '#btnDownload':'download','#btnTools':'edit','#btnProperties':'organize','#btnAnnotate':'annotate',
     '#btnExportAnnotated':'annotate','#toolRotateLeft':'edit','#toolRotateRight':'edit','#toolDeletePage':'edit',
     '#toolMovePage':'edit','#toolExtract':'edit','#toolMerge':'edit','#toolSaveAs':'download','#toolProperties':'organize',
-    '#toolDownload':'download'
+    '#toolDownload':'download','#toolDownloadOriginal':'download'
   };
   Object.entries(map).forEach(([sel,perm])=>{const el=$(sel);if(!el)return; el.style.display=hasPermission(perm)?'':'none';});
   const exportBtn=$('#btnExportAnnotated');
