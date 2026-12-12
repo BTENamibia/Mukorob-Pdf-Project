@@ -645,3 +645,7 @@ button:focus-visible,input:focus-visible,select:focus-visible {outline:3px solid
 .mk-signing-controls{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
 .mk-signing-dialog input[type=text]{width:100%;padding:8px}
 .mk-signing-dialog input[type=file]{max-width:100%}
+
+/* Unselected signatures, initials and stamps display only their original artwork. */
+.v07-annotation-control:not(.selected){background:transparent;border-color:transparent;box-shadow:none}
+.v07-annotation-control:not(.selected) .v07-resize-handle,.v07-annotation-control:not(.selected) .v07-remove-handle{display:none}
