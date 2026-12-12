@@ -89,7 +89,20 @@ function hitAnnotation(pageNum, x, y) {
   return null;
 }
 
+function signatureArtwork(text,color){
+  const c=document.createElement('canvas'),ctx=c.getContext('2d');
+  const font='italic bold 100px cursive';ctx.font=font;
+  c.width=Math.ceil(ctx.measureText(text).width)+32;c.height=150;
+  ctx.font=font;ctx.fillStyle=color||'#0B4F8A';ctx.textBaseline='middle';ctx.fillText(text,16,75);
+  return c.toDataURL('image/png');
+}
+function pageSize(page){
+  const d=state.pageDimensions.get(page)||state.baseViewport;
+  const swapped=Math.abs((state.pageRotations.get(page)||0)%180)===90;
+  return swapped?{width:d.height,height:d.width}:d;
+}
 function beginPlacement(type, src = null, text = null, color = '#0B4F8A', initials = false) {
+  if(type==='signature'&&!src&&text)src=signatureArtwork(text,color);
   if (!state.pdfDoc) return toast('Open a PDF first.');
   const perm = permissionFor(type);
   if (!requirePermission(perm)) return;
@@ -205,6 +218,7 @@ function removeAnnotation(a,pageNum) {
 function makeInteractive(pageNum, a, layer) {
   const rect = normalRect(a.rect);
   a.rect = rect;
+  if(a.type==='signature'&&!a.src&&a.text)a.src=signatureArtwork(a.text,a.color);
 
   const el = document.createElement('div');
   el.className = 'v07-annotation-control' + (selected === a ? ' selected' : '');
@@ -361,7 +375,7 @@ function onLayerPointerDown(e, layer) {
   e.preventDefault();
   e.stopImmediatePropagation();
 
-  if(placement.template){const a=structuredClone(placement.template);a.id=crypto.randomUUID();a.page=pageNum;a.rect=normalRect({...a.rect,x:pt.x-a.rect.w/2,y:pt.y-a.rect.h/2});a.createdAt=Date.now();state.annotations.push(a);state.undoStack.push({op:'add',id:a.id});state.redoStack=[];selected=a;persistAnnotations();A.drawAnnotationsForPage(pageNum);decoratePage(pageNum);cancelPlacement();return;}
+  if(placement.template){const a=structuredClone(placement.template);a.id=crypto.randomUUID();const from=pageSize(a.page),to=pageSize(pageNum);if(from&&to){a.rect.w=Math.min(1,a.rect.w*from.width/to.width);a.rect.h=Math.min(1,a.rect.h*from.height/to.height);}a.page=pageNum;a.rect=normalRect({...a.rect,x:clamp(pt.x-a.rect.w/2,0,1-a.rect.w),y:clamp(pt.y-a.rect.h/2,0,1-a.rect.h)});a.createdAt=Date.now();state.annotations.push(a);state.undoStack.push({op:'add',id:a.id});state.redoStack=[];selected=a;persistAnnotations();A.drawAnnotationsForPage(pageNum);decoratePage(pageNum);cancelPlacement();return;}
   if (placement.type === 'signature') {
     if(placement.src) addPlaced('signature',pageNum,pt,placement.src,null,placement.color,placement.initials);
     else if(placement.text) addPlaced('signature',pageNum,pt,null,placement.text,placement.color,placement.initials);
