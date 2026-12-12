@@ -73,3 +73,24 @@ test('bundled PDF libraries open a document with external downloads blocked, inc
  expect(await page.evaluate(()=>window.MukorobApp.state.pdfDoc.numPages)).toBe(2);
  await context.setOffline(false);
 });
+
+test('current download contains actual signature, initials, stamp and inserted text on both pages',async({page})=>{
+ await openTestPdf(page,await fixture());
+ await page.evaluate(()=>{
+  const A=window.MukorobApp;
+  const c=document.createElement('canvas');c.width=100;c.height=40;const ctx=c.getContext('2d');ctx.fillStyle='#000000';ctx.fillRect(0,0,100,40);
+  const src=c.toDataURL('image/png');
+  A.state.annotations=[{id:'sig',page:1,type:'signature',src,rect:{x:.1,y:.2,w:.2,h:.05}},{id:'initial',page:2,type:'signature',initials:true,src,rect:{x:.1,y:.2,w:.1,h:.05}},{id:'stamp',page:2,type:'stamp',src,rect:{x:.4,y:.2,w:.2,h:.05}},{id:'text',page:1,type:'text',text:'12 December 2026',fontSize:12,rect:{x:.1,y:.4,w:.4,h:.04}}];
+ });
+ const pending=page.waitForEvent('download');await page.locator('#btnDownload').click();const download=await pending;
+ expect(download.suggestedFilename()).toContain('Mukorob edited');
+ const bytes=Array.from(fs.readFileSync(await download.path()));
+ const result=await page.evaluate(async bytes=>{
+  const doc=await pdfjsLib.getDocument({data:new Uint8Array(bytes)}).promise;
+  const p1=await doc.getPage(1),p2=await doc.getPage(2);
+  const text=(await p1.getTextContent()).items.map(x=>x.str).join(' ');
+  const count=async p=>(await p.getOperatorList()).fnArray.filter(x=>x===pdfjsLib.OPS.paintImageXObject||x===pdfjsLib.OPS.paintInlineImageXObject).length;
+  return {text,images1:await count(p1),images2:await count(p2)};
+ },bytes);
+ expect(result.text).toContain('12 December 2026');expect(result.images1).toBeGreaterThanOrEqual(1);expect(result.images2).toBeGreaterThanOrEqual(2);
+});
