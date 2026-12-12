@@ -649,3 +649,5 @@ button:focus-visible,input:focus-visible,select:focus-visible {outline:3px solid
 /* Unselected signatures, initials and stamps display only their original artwork. */
 .v07-annotation-control:not(.selected){background:transparent;border-color:transparent;box-shadow:none}
 .v07-annotation-control:not(.selected) .v07-resize-handle,.v07-annotation-control:not(.selected) .v07-remove-handle{display:none}
+
+.mk-copy-annotation{position:absolute;top:-25px;left:0;z-index:3;background:var(--surface);color:var(--text);border:1px solid var(--accent);border-radius:4px;padding:2px 8px}.v07-annotation-control:not(.selected) .mk-copy-annotation{display:none}.mk-inserted-text{font-family:Arial,sans-serif;white-space:nowrap;line-height:1.2;pointer-events:none;overflow:visible}.mk-signing-dialog{max-height:85vh;overflow:auto}
