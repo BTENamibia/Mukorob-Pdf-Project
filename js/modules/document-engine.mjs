@@ -25,7 +25,7 @@ export function visiblePoint(x, y, width, height, rotation=0) {
 export async function exportWorkingPdf(lib, bytes, rotations, annotations) {
   const doc=await lib.PDFDocument.load(bytes);
   const font=annotations.some(a=>a.type==='signature'&&!a.src)?await doc.embedFont(lib.StandardFonts.HelveticaOblique):null;
-  const regular=annotations.some(a=>a.type==='note'&&a.text)?await doc.embedFont(lib.StandardFonts.Helvetica):null;
+  const regular=annotations.some(a=>(a.type==='note'||a.type==='text')&&a.text)?await doc.embedFont(lib.StandardFonts.Helvetica):null;
   const images=new Map();
   for(const [index,page] of doc.getPages().entries()) {
     const r=rotations.get(index+1);if(typeof r==='number')page.setRotation(lib.degrees(r));
@@ -45,6 +45,8 @@ export async function exportWorkingPdf(lib, bytes, rotations, annotations) {
       else if(a.type==='signature'&&!a.src) {
         const text=a.text||'Signature';const size=Math.min(Math.max(1,h*.72),w/font.widthOfTextAtSize(text,1));
         page.drawText(text,{...point(rect.x,rect.y+rect.h*.78),font,size,rotate,color});
+      }else if(a.type==='text') {
+        const text=a.text||'';if(text){const size=Math.min(a.fontSize||12,w/Math.max(1,regular.widthOfTextAtSize(text,1)));page.drawText(text,{...point(rect.x,rect.y+size/H),font:regular,size,rotate,color});}
       }else if(a.type==='note') {
         page.drawRectangle({...point(rect.x,rect.y+10/H),width:10,height:10,rotate,color});
         if(a.text)page.drawText(a.text.slice(0,90),{...point(rect.x+14/W,rect.y+10/H),size:8,font:regular,rotate,color});
