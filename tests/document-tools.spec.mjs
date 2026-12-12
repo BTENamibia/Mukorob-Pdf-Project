@@ -94,3 +94,16 @@ test('current download contains actual signature, initials, stamp and inserted t
  },bytes);
  expect(result.text).toContain('12 December 2026');expect(result.images1).toBeGreaterThanOrEqual(1);expect(result.images2).toBeGreaterThanOrEqual(2);
 });
+
+test('export preserves signature aspect ratio on third page with a different crop box',async()=>{
+ const {exportWorkingPdf}=await import('../js/modules/document-engine.mjs');
+ const doc=await lib.PDFDocument.create();doc.addPage([600,800]);doc.addPage([600,800]);const third=doc.addPage([900,1000]);third.setCropBox(100,100,600,800);
+ const src='data:image/png;base64,'+fs.readFileSync(new URL('../icons/mukorob-blue-192.png',import.meta.url)).toString('base64');
+ const annotations=[1,3].map(page=>({page,type:'signature',src,rect:{x:.1,y:.2,w:.4,h:.1}}));
+ const result=await lib.PDFDocument.load(await exportWorkingPdf(lib,await doc.save(),new Map(),annotations));
+ for(const index of [0,2]){
+  const p=result.getPage(index);const contents=p.node.Contents();const stream=result.context.lookup(contents.get(contents.size()-1));
+  const decoded=Buffer.from(lib.decodePDFRawStream(stream).decode()).toString();
+  expect(decoded).toMatch(/80 0 0 80 0 0 cm/);
+ }
+});
