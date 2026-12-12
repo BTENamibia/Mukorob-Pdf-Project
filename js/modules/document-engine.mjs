@@ -29,9 +29,9 @@ export async function exportWorkingPdf(lib, bytes, rotations, annotations) {
   const images=new Map();
   for(const [index,page] of doc.getPages().entries()) {
     const r=rotations.get(index+1);if(typeof r==='number')page.setRotation(lib.degrees(r));
-    const rotation=page.getRotation().angle,{width,height}=page.getSize();
+    const rotation=page.getRotation().angle,{x:cropX,y:cropY,width,height}=page.getCropBox();
     const swapped=Math.abs(rotation%180)===90,W=swapped?height:width,H=swapped?width:height;
-    const point=(x,y)=>visiblePoint(x*W,y*H,width,height,rotation);
+    const point=(x,y)=>{const p=visiblePoint(x*W,y*H,width,height,rotation);return {x:p.x+cropX,y:p.y+cropY};};
     for(const a of annotations.filter(a=>a.page===index+1)) {
       const hex=/^#[0-9a-f]{6}$/i.test(a.color||'')?a.color:'#0B4F8A';
       const color=lib.rgb(parseInt(hex.slice(1,3),16)/255,parseInt(hex.slice(3,5),16)/255,parseInt(hex.slice(5,7),16)/255);
@@ -54,7 +54,9 @@ export async function exportWorkingPdf(lib, bytes, rotations, annotations) {
         let image=images.get(a.src);
         if(!image){const match=a.src.match(/^data:image\/(png|jpe?g);base64,(.+)$/i);if(!match)throw new Error('Unsupported stamp image.');
           const data=Uint8Array.from(atob(match[2]),c=>c.charCodeAt(0));image=match[1].toLowerCase()==='png'?await doc.embedPng(data):await doc.embedJpg(data);images.set(a.src,image);}
-        page.drawImage(image,{...anchor,width:w,height:h,rotate});
+        const scale=Math.min(w/image.width,h/image.height),iw=image.width*scale,ih=image.height*scale;
+        const fitted=point(rect.x+(w-iw)/(2*W),rect.y+(h+ih)/(2*H));
+        page.drawImage(image,{...fitted,width:iw,height:ih,rotate});
       }
     }
   }
