@@ -332,7 +332,7 @@
 
   window.MukorobRefreshUsers = refreshCentralUsers;
   window.MukorobRefreshCompanies = refreshCompanies;
-  window.MukorobSupabase = {client, centralLogin, centralLogout, restoreCentral, provisionUser, refreshCentralUsers};
+  window.MukorobSupabase = {get client(){return client;}, centralLogin, centralLogout, restoreCentral, provisionUser, refreshCentralUsers};
 
   const boot = async () => {
     try { await initSupabase(); } catch (e) { console.error('[Mukorob Supabase] client load failed', e); return; }

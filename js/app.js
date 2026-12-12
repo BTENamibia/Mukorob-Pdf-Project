@@ -12,3 +12,5 @@ import './modules/document-tools.js?rev=download-r2';
 import './modules/scanner.js';
 
 import './modules/reader-controls.js';
+
+import './modules/backoffice.js';
