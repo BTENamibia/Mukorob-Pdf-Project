@@ -61,11 +61,20 @@ async function cloud(){
  if(result.error)throw Error('Source uploaded, but editable metadata could not be saved: '+result.error.message);
  status.textContent='Editable copy saved to Cloud.';
  });
- working.onclick=()=>run(async()=>{
- const {data,error}=await withTimeout(c.from('mk_cloud_checkpoints').select('id,name,source_path').order('created_at',{ascending:false}).limit(20));if(error)throw error;
+ let category='active';
+ const browse=async()=>{
+ const {data,error}=await withTimeout(c.from('mk_cloud_checkpoints').select('id,name,source_path,folder,favourite,archived,trashed_at').order('created_at',{ascending:false}).limit(100));if(error)throw error;
  if(!d.open||A.state.auth.user?.authUserId!==uid)throw Error('Account changed.');
  list.replaceChildren();if(!data.length)add('p','No editable Cloud copies.',list);
- for(const r of data){const row=add('div','',list);row.className='mk-cloud-row';add('span',r.name,row);const button=add('button','Continue editing',row);button.onclick=()=>run(async()=>{
+ const categories=add('select','',list);categories.setAttribute('aria-label','Editable Cloud category');for(const [value,label] of [['active','Active'],['favourites','Favourites'],['archive','Archive'],['trash','Recycle bin']]){const o=add('option',label,categories);o.value=value;}categories.value=category;categories.onchange=()=>run(async()=>{category=categories.value;await browse();});
+ for(const r of data.filter(r=>category==='trash'?r.trashed_at:!r.trashed_at&&(category==='archive'?r.archived:!r.archived&&(category!=='favourites'||r.favourite)))){const row=add('div','',list);row.className='mk-cloud-row';add('span',r.name+(r.folder?' · '+r.folder:''),row);
+ const change=async(patch)=>{const result=await c.from('mk_cloud_checkpoints').update(patch).eq('id',r.id).select('id').single();if(result.error)throw result.error;await browse();};
+ if(r.trashed_at){const restore=add('button','Restore',row);restore.onclick=()=>run(()=>change({trashed_at:null}));continue;}
+ const fav=add('button',r.favourite?'Unfavourite':'Favourite',row);fav.onclick=()=>run(()=>change({favourite:!r.favourite}));
+ const folder=add('button','Move to folder',row);folder.onclick=()=>run(async()=>{const name=prompt('Folder name (blank for Unfiled)',r.folder||'');if(name!==null)await change({folder:name.trim().slice(0,120)||null});});
+ const archive=add('button',r.archived?'Unarchive':'Archive',row);archive.onclick=()=>run(()=>change({archived:!r.archived}));
+ const trash=add('button','Recycle bin',row);trash.onclick=()=>run(async()=>{if(confirm('Move this editable copy to the recycle bin?'))await change({trashed_at:new Date().toISOString()});});
+ const button=add('button','Continue editing',row);button.onclick=()=>run(async()=>{
  if(!A.requirePermission('open')||!A.requirePermission('annotate'))return;
  const detail=await withTimeout(c.from('mk_cloud_checkpoints').select('annotations,rotations').eq('id',r.id).single());if(detail.error)throw detail.error;
  if(A.state.auth.user?.authUserId!==uid)throw Error('Account changed.');
@@ -76,7 +85,8 @@ async function cloud(){
  await A.openFile(new File([result.data],r.name,{type:'application/pdf'}),null,{docId:'cloud-'+r.id,userId:A.currentUserId(),workingAnnotations:annotations,workingRotations:rotations});d.close();
  });}
  const back=add('button','Back to PDF snapshots',list);back.onclick=()=>run(refresh);search.oninput();
- });
+ };
+ working.onclick=()=>run(browse);
  try{await refresh();status.textContent='Connected to Mukorob Cloud.';}catch(e){status.textContent=e.message;}finally{busy=false;save.disabled=!A.state.fileBytesForExport;}
 }
 document.querySelector('#toolCloud')?.addEventListener('click',()=>{document.querySelector('#toolsMenu').hidden=true;cloud().catch(e=>A.toast(e.message));});
