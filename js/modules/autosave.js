@@ -25,7 +25,10 @@ async function recover(){
     const sameRotations=JSON.stringify(d.rotations||[])===JSON.stringify([...state.pageRotations.entries()]);
     if(sameAnnotations&&sameRotations)return;
     if(!confirm(`Restore the local draft of “${d.name}”, saved ${new Date(d.savedAt).toLocaleString()}?`))return;
-    await AS.restoreDraftSource(await d.bytes.arrayBuffer(),d.rotations||[]);
+    const recovered=await d.bytes.arrayBuffer();
+    const original=new Uint8Array(state.fileBytesForExport), saved=new Uint8Array(recovered);
+    const sameSource=original.length===saved.length&&original.every((v,i)=>v===saved[i]);
+    if(!sameSource||!sameRotations)await AS.restoreDraftSource(recovered,d.rotations||[]);
     state.annotations=Array.isArray(d.annotations)?d.annotations:[];
     state.pageRotations=new Map(d.rotations||[]);
     await AS.persistAnnotations();
