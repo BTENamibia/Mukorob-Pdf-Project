@@ -300,7 +300,7 @@ async function hashBytes(arrayBuffer) {
 /* Opening a document                                                     */
 /* ---------------------------------------------------------------------- */
 let openingDocument=false;
-async function openFile(file, fileHandle = null) {
+async function openFile(file, fileHandle = null, checkpoint = null) {
   if (!state.auth.user) { showAuth('login'); toast('Please sign in before opening a document.'); return; }
   if (!hasPermission('open')) { toast('Your account does not have permission to open PDFs.'); return; }
   if(openingDocument)return;
@@ -310,7 +310,8 @@ async function openFile(file, fileHandle = null) {
     window.MukorobAutosave?.pause();
     toast('Opening ' + file.name + '…');
     const buf = await file.arrayBuffer();
-    const hash = await hashBytes(buf.slice(0));
+    const hash = checkpoint ? 'library-'+checkpoint.docId : await hashBytes(buf.slice(0));
+    if(checkpoint&&checkpoint.userId!==currentUserId())throw Error('Account changed.');
     const doc = await pdfjsLib.getDocument({ data: buf.slice(0) }).promise;
 
     resetViewerState();
@@ -338,8 +339,15 @@ async function openFile(file, fileHandle = null) {
     updatePageIndicator();
     buildThumbnails();
 
-    state.annotations = (await MukorobDB.get('annotations_scoped', scopedKey(hash)))?.items || [];
-    await window.MukorobAutosave?.recover();
+    if(checkpoint){
+      if(checkpoint.userId!==currentUserId())throw Error('Account changed.');
+      state.annotations=structuredClone(checkpoint.workingAnnotations||[]);
+      state.pageRotations=new Map(checkpoint.workingRotations||[]);
+      layoutPages();buildThumbnails();
+    }else{
+      state.annotations = (await MukorobDB.get('annotations_scoped', scopedKey(hash)))?.items || [];
+      await window.MukorobAutosave?.recover();
+    }
     if(window.innerWidth<=719)await fitWidth();
     redrawAllAnnotations();
 
@@ -576,6 +584,11 @@ async function openSavedDocuments(){
         if(related.length>1){const history=add('button','Saved copies ('+related.length+')',row);history.onclick=()=>{if(!active())return;folder.value='All folders';view.value='active';search.value='';list.replaceChildren();for(const v of related){const line=add('div','',list);line.className='mk-cloud-row';add('span',v.name+' — '+new Date(v.savedAt).toLocaleString(),line);const open=add('button','Open copy',line);open.onclick=()=>{if(!active()||!requirePermission('open'))return;d.close();openFile(new File([v.bytes],v.name,{type:'application/pdf'}));};}const back=add('button','Back to documents',list);back.onclick=render;};}
       }
       const b=add('button','Open',row);b.onclick=()=>{if(owner!==currentUserId()||!requirePermission('open'))return;d.close();openFile(new File([r.bytes],r.name,{type:'application/pdf'}));};
+      if(r.workingSource&&!r.trashedAt){const edit=add('button','Continue editing',row);edit.onclick=()=>{
+        if(!active()||!requirePermission('open')||!requirePermission('annotate'))return;
+        for(const a of r.workingAnnotations||[]){if(!requirePermission(a.type==='signature'?'signature':a.type==='stamp'?'stamp':'annotate'))return;}
+        d.close();openFile(new File([r.workingSource],r.name,{type:'application/pdf'}),null,r);
+      };}
       const download=add('button','Download',row);download.onclick=()=>{
         if(!active()||!requirePermission('download'))return;
         const url=URL.createObjectURL(r.bytes);const link=document.createElement('a');link.href=url;link.download=r.name;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
