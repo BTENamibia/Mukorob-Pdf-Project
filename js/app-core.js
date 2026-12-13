@@ -557,14 +557,24 @@ async function openSavedDocuments(){
     const folder=add('select','');folder.setAttribute('aria-label','Filter by folder');d.insertBefore(folder,list);
     function refreshFolders(){const selected=folder.value;folder.replaceChildren();for(const name of ['All folders','Unfiled',...new Set(rows.map(r=>r.folder).filter(Boolean))]){const option=add('option',name,folder);option.value=name;}if([...folder.options].some(o=>o.value===selected))folder.value=selected;}
     refreshFolders();folder.onchange=()=>render();
+    const view=add('select','');view.setAttribute('aria-label','Document category');d.insertBefore(view,list);
+    for(const [value,label] of [['active','Active documents'],['favourites','Favourites'],['archived','Archive']]){const option=add('option',label,view);option.value=value;}
+    view.onchange=()=>render();
 
-    const render=()=>{list.replaceChildren();if(!active()){d.close();return;}for(const r of rows.filter(r=>r.name.toLowerCase().includes(search.value.toLowerCase())&&(folder.value==='All folders'||(r.folder||'Unfiled')===folder.value))){
+
+    const render=()=>{list.replaceChildren();if(!active()){d.close();return;}for(const r of rows.filter(r=>r.name.toLowerCase().includes(search.value.toLowerCase())&&(folder.value==='All folders'||(r.folder||'Unfiled')===folder.value)&&(view.value==='archived'?!!r.archived:!r.archived&&(view.value!=='favourites'||!!r.favourite)))){
       const row=add('div','',list);row.className='mk-cloud-row';add('span',r.name,row);
       const b=add('button','Open',row);b.onclick=()=>{if(owner!==currentUserId()||!requirePermission('open'))return;d.close();openFile(new File([r.bytes],r.name,{type:'application/pdf'}));};
       const download=add('button','Download',row);download.onclick=()=>{
         if(!active()||!requirePermission('download'))return;
         const url=URL.createObjectURL(r.bytes);const link=document.createElement('a');link.href=url;link.download=r.name;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
       };
+      for(const [field,label] of [['favourite',r.favourite?'Remove favourite':'Favourite'],['archived',r.archived?'Restore from archive':'Archive']]){
+        const button=add('button',label,row);button.onclick=async()=>{
+          if(!active()||!requirePermission('download'))return;
+          button.disabled=true;try{const updated={...r,[field]:!r[field]};await MukorobDB.put('user-documents',updated);Object.assign(r,updated);if(active())render();}catch(e){toast('Unable to update document category.');}finally{button.disabled=false;}
+        };
+      }
       const move=add('button','Move to folder',row);move.onclick=async()=>{
         if(!active()||!requirePermission('download'))return;
         const input=prompt('Folder name (leave blank for Unfiled)',r.folder||'');if(input===null)return;
