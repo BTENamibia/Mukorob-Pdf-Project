@@ -1892,7 +1892,6 @@ function wireV04UI() {
   // Toolbar menu
   $('#btnTools').addEventListener('click', (e) => {
     e.stopPropagation();
-    if (!state.pdfDoc && state.auth?.user) { toast('Open a PDF to use PDF tools.'); return; }
     $('#toolsMenu').hidden = !$('#toolsMenu').hidden;
   });
   document.addEventListener('click', (e) => {
@@ -2102,12 +2101,13 @@ function updateAuthUI(){
 function applyPermissionUI(){
   const map={
     '#btnRotateLeft':'edit','#btnRotateRight':'edit','#btnPrint':'print','#btnPdfEdit':'edit','#btnESignature':'signature','#btnCompanyStamp':'stamp',
-    '#btnDownload':'download','#btnTools':'edit','#btnProperties':'organize','#btnAnnotate':'annotate',
+    '#btnDownload':'download','#btnProperties':'organize','#btnAnnotate':'annotate',
     '#btnExportAnnotated':'annotate','#toolRotateLeft':'edit','#toolRotateRight':'edit','#toolDeletePage':'edit',
     '#toolMovePage':'edit','#toolExtract':'edit','#toolMerge':'edit','#toolSaveAs':'download','#toolProperties':'organize',
     '#toolDownload':'download','#toolDownloadOriginal':'download'
   };
   Object.entries(map).forEach(([sel,perm])=>{const el=$(sel);if(!el)return; el.style.display=hasPermission(perm)?'':'none';});
+  for(const id of ['toolRotateLeft','toolRotateRight','toolDeletePage','toolMovePage','toolExtract','toolSaveAs','toolProperties','toolDownload','toolDownloadOriginal','toolPasteAnnotation','toolInsertText','toolCompanyStamp']){const el=document.getElementById(id);if(el)el.disabled=!state.pdfDoc;}
   const exportBtn=$('#btnExportAnnotated');
   if(exportBtn) exportBtn.style.display=(hasPermission('download') && (hasPermission('annotate')||hasPermission('signature')||hasPermission('stamp'))) ? '' : 'none';
   if($('#btnPrint')) $('#btnPrint').disabled=!state.pdfDoc || !hasPermission('print');
