@@ -1,16 +1,29 @@
 const A=window.MukorobApp;
 const bucket='mukorob-cloud';
+let activeDialog=null;
 async function cloud(){
+ if(activeDialog?.open)return;
  const c=window.MukorobSupabase?.client;
- if(!c||A.state.auth.user?.authProvider!=='supabase')throw Error('Sign in with your central account first.');
- const {data,error}=await c.auth.getUser();if(error||!data.user)throw Error('Central session unavailable.');
- const uid=data.user.id, store=c.storage.from(bucket);
+ let uid,store;
  const d=document.createElement('dialog');d.className='mk-signing-dialog';
  const add=(tag,text,parent=d)=>{const e=document.createElement(tag);e.textContent=text;parent.append(e);return e;};
  add('h3','Mukorob Cloud');add('p','Private PDF snapshots. Saving does not remove local files. Edits are flattened into the PDF.');
- const status=add('p','');status.setAttribute('role','status');
+ const status=add('p','Connecting to Mukorob Cloud…');status.setAttribute('role','status');
  const save=add('button','Save current PDF to Cloud'), close=add('button','Close'), list=add('div','');
  let busy=false,offset=0;
+ save.disabled=true;
+ close.onclick=()=>{if(!busy)d.close();};
+ d.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
+ d.onclose=()=>{d.remove();if(activeDialog===d)activeDialog=null;};
+ activeDialog=d;document.body.append(d);d.showModal();
+ try{
+ if(!c||A.state.auth.user?.authProvider!=='supabase')throw Error('Central account not connected. Sign in with your existing credentials; do not activate again.');
+ let timer;const result=await Promise.race([c.auth.getUser(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Cloud connection timed out. Check your internet connection and retry.')),12000);})]).finally(()=>clearTimeout(timer));
+ if(!d.open)return;
+ if(result.error||!result.data?.user)throw Error('Central session unavailable. Sign out and sign in again.');
+ uid=result.data.user.id;store=c.storage.from(bucket);status.textContent='Connected. Loading documents…';
+ }catch(e){status.textContent=e.message;return;}
+
  const run=async(fn)=>{if(busy)return;busy=true;save.disabled=true;try{const {data,error}=await c.auth.getUser();if(error||data.user?.id!==uid||A.state.auth.user?.authProvider!=='supabase')throw Error('Account changed. Reopen Cloud.');await fn();}catch(e){status.textContent=e.message;}finally{busy=false;save.disabled=false;}};
  async function refresh(){
   const {data,error}=await store.list(uid,{limit:50,offset,sortBy:{column:'created_at',order:'desc'}});if(error)throw error;
@@ -26,6 +39,6 @@ async function cloud(){
  const {data,error}=await c.auth.getUser();if(error||data.user?.id!==uid)throw Error('Account changed.');
  const {error:uploadError}=await store.upload(uid+'/'+crypto.randomUUID()+'--'+name,new Blob([bytes],{type:'application/pdf'}),{contentType:'application/pdf',upsert:false});if(uploadError)throw uploadError;
  status.textContent='Saved to Cloud.';offset=0;await refresh();});
- close.onclick=()=>{if(!busy)d.close();};d.addEventListener('cancel',e=>{if(busy)e.preventDefault();});d.onclose=()=>d.remove();document.body.append(d);d.showModal();await run(refresh);
+ await run(async()=>{await refresh();status.textContent='Connected to Mukorob Cloud.';});
 }
 document.querySelector('#toolCloud')?.addEventListener('click',()=>{document.querySelector('#toolsMenu').hidden=true;cloud().catch(e=>A.toast(e.message));});
