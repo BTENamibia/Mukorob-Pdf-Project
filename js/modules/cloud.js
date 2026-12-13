@@ -27,6 +27,8 @@ async function cloud(){
  uid=result.data.user.id;if(A.state.auth.user?.authUserId!==uid)throw Error('Account changed. Reopen Cloud.');store=c.storage.from(bucket);status.textContent='Connected. Loading documents…';
  }catch(e){status.textContent=e.message;return;}
 
+ const editable=add('button','Save editable copy to Cloud');d.insertBefore(editable,list);
+ const working=add('button','Browse editable Cloud copies');d.insertBefore(working,list);
  const run=async(fn)=>{if(busy)return;busy=true;save.disabled=true;try{const {data,error}=await withTimeout(c.auth.getUser());if(error||data.user?.id!==uid||A.state.auth.user?.authUserId!==uid||A.state.auth.user?.authProvider!=='supabase')throw Error('Account changed. Reopen Cloud.');await fn();}catch(e){status.textContent=e.message;}finally{busy=false;save.disabled=!A.state.fileBytesForExport;}};
  async function refresh(){
   const {data,error}=await withTimeout(store.list(uid,{limit:50,offset,sortBy:{column:'created_at',order:'desc'}}));if(error)throw error;
@@ -45,6 +47,33 @@ async function cloud(){
  const {data,error}=await withTimeout(c.auth.getUser());if(error||data.user?.id!==uid||A.state.auth.user?.authUserId!==uid||A.state.auth.user?.id!==owner||A.state.fileHash!==hash||A.state.fileBytesForExport!==source)throw Error('Document or account changed. Retry saving.');
  const {error:uploadError}=await store.upload(uid+'/'+crypto.randomUUID()+'--'+name,new Blob([bytes],{type:'application/pdf'}),{contentType:'application/pdf',upsert:false});if(uploadError)throw uploadError;
  status.textContent='Saved to Cloud.';offset=0;await refresh();});
+ editable.onclick=()=>run(async()=>{
+ const source=A.state.fileBytesForExport;if(!source)throw Error('Open a PDF first.');
+ if(!A.requirePermission('download')||!A.requirePermission('annotate'))return;
+ const annotations=structuredClone(A.state.annotations),rotations=[...A.state.pageRotations.entries()];
+ for(const a of annotations)if(!A.requirePermission(a.type==='signature'?'signature':a.type==='stamp'?'stamp':'annotate'))return;
+ const name=(A.state.fileName||'Document.pdf').slice(0,200),id=crypto.randomUUID(),source_path=uid+'/'+id+'--editable.pdf';
+ if(source.byteLength>52428800||new Blob([JSON.stringify(annotations)]).size>2097152)throw Error('Editable copy exceeds pilot limits.');
+ if(!confirm('Save the editable source and annotations privately to Cloud?'))return;
+ const {error}=await store.upload(source_path,new Blob([source],{type:'application/pdf'}),{contentType:'application/pdf',upsert:false});if(error)throw error;
+ if(A.state.auth.user?.authUserId!==uid)throw Error('Account changed after source upload.');
+ const result=await c.from('mk_cloud_checkpoints').insert({id,name,source_path,annotations,rotations});
+ if(result.error)throw Error('Source uploaded, but editable metadata could not be saved: '+result.error.message);
+ status.textContent='Editable copy saved to Cloud.';
+ });
+ working.onclick=()=>run(async()=>{
+ const {data,error}=await withTimeout(c.from('mk_cloud_checkpoints').select('id,name,source_path,annotations,rotations').order('created_at',{ascending:false}).limit(20));if(error)throw error;
+ if(!d.open||A.state.auth.user?.authUserId!==uid)throw Error('Account changed.');
+ list.replaceChildren();if(!data.length)add('p','No editable Cloud copies.',list);
+ for(const r of data){const row=add('div','',list);row.className='mk-cloud-row';add('span',r.name,row);const button=add('button','Continue editing',row);button.onclick=()=>run(async()=>{
+ if(!A.requirePermission('open')||!A.requirePermission('annotate'))return;
+ for(const a of r.annotations)if(!A.requirePermission(a.type==='signature'?'signature':a.type==='stamp'?'stamp':'annotate'))return;
+ const result=await withTimeout(store.download(r.source_path),60000);if(result.error)throw result.error;
+ if(A.state.auth.user?.authUserId!==uid)throw Error('Account changed.');
+ await A.openFile(new File([result.data],r.name,{type:'application/pdf'}),null,{docId:'cloud-'+r.id,userId:A.currentUserId(),workingAnnotations:r.annotations,workingRotations:r.rotations});d.close();
+ });}
+ const back=add('button','Back to PDF snapshots',list);back.onclick=()=>run(refresh);search.oninput();
+ });
  try{await refresh();status.textContent='Connected to Mukorob Cloud.';}catch(e){status.textContent=e.message;}finally{busy=false;save.disabled=!A.state.fileBytesForExport;}
 }
 document.querySelector('#toolCloud')?.addEventListener('click',()=>{document.querySelector('#toolsMenu').hidden=true;cloud().catch(e=>A.toast(e.message));});
