@@ -323,6 +323,44 @@
     }catch(e){status.textContent=e.message;}finally{go.disabled=false;}};
     document.body.append(d);d.showModal();
   }
+  async function openMigrationCentre(){
+    const actor=A.state.auth.user?.authUserId;
+    if(!actor||A.state.auth.user?.role!=='superadmin')throw Error('Sign in as Central Super Admin first.');
+    const verify=async()=>{const {data,error}=await client.auth.getUser();if(error||data.user?.id!==actor||A.state.auth.user?.authUserId!==actor||A.state.auth.user?.role!=='superadmin')throw Error('Central Super Admin session changed.');};
+    await verify();
+    const local=await A.db.getAll('users');
+    const {data:profiles,error}=await client.from('profiles').select('user_id,active');if(error)throw error;
+    const orgs=(await centralRequest({action:'list_companies'})).companies||[];
+    await verify();
+    const d=document.createElement('dialog');d.className='mk-signing-dialog mk-cloud-dialog';
+    const add=(tag,value,parent=d)=>{const e=document.createElement(tag);e.textContent=value;parent.append(e);return e;};
+    add('h3','Local User Migration Centre');add('p','Accounts on this device only. Local files and credentials are not uploaded or deleted. Confirm each company and permissions before registering.');
+    const close=add('button','Close');close.onclick=()=>d.close();d.onclose=()=>d.remove();
+    const known=new Set(profiles.map(p=>A.normalizeId(p.user_id)));
+    for(const u of local){
+      const row=add('div','');row.className='mk-cloud-row';
+      add('strong',(u.fullName||u.id)+' — '+u.id,row);
+      if(known.has(A.normalizeId(u.id))){add('p','Central ID exists — verify ownership by signing in. No duplicate created.',row);continue;}
+      if(u.disabled||u.role==='superadmin'){add('p','Disabled or Super Admin account — excluded from staff migration.',row);continue;}
+      const company=add('select','',row);company.setAttribute('aria-label','Company for '+u.id);add('option','Select company',company).value='';
+      for(const o of orgs.filter(o=>o.status==='active'))add('option',o.name,company).value=o.id;
+      const role=add('select','',row);role.setAttribute('aria-label','Central role');add('option','Staff',role).value='staff';
+      const permissions={};for(const [key,value] of Object.entries(u.permissions||{})){if(typeof value!=='boolean')continue;const label=add('label','',row),check=add('input','',label);check.type='checkbox';check.checked=false;label.append(document.createTextNode(key+(value?' (previously enabled)':'')));permissions[key]=check;}
+      const password=add('input','',row);password.type='password';password.autocomplete='new-password';password.placeholder='User-chosen central password';password.setAttribute('aria-label','New central password for '+u.id);
+      const go=add('button','Register centrally',row),status=add('p','Local only',row);
+      go.onclick=async()=>{go.disabled=true;try{
+        await verify();if(!d.open)throw Error('Migration closed.');
+        if(!company.value||password.value.length<12)throw Error('Choose a company and a password of at least 12 characters.');
+        if(!confirm('Register '+u.id+' centrally as staff? Local records will remain unchanged.'))return;
+        const perms=Object.fromEntries(Object.entries(permissions).map(([k,v])=>[k,v.checked]));
+        await centralRequest({action:'create_user',userId:A.normalizeId(u.id),fullName:u.fullName||u.id,password:password.value,role:'staff',organizationId:company.value,permissions:perms});
+        password.value='';known.add(A.normalizeId(u.id));status.textContent='Central account created. User must verify sign-in on their device.';company.disabled=role.disabled=password.disabled=true;go.textContent='Registered';await refreshCentralUsers();
+      }catch(e){status.textContent=e.message||'Registration failed.';}finally{password.value='';go.disabled=known.has(A.normalizeId(u.id));}};
+    }
+    if(!local.length)add('p','No local users found on this device.');
+    document.body.append(d);d.showModal();
+  }
+
   function interceptUI() {
     const activation=document.querySelector('#toolActivateCentral');
     if(activation&&!activation.dataset.wired){activation.dataset.wired='1';activation.onclick=()=>{document.querySelector('#toolsMenu').hidden=true;activateOwner().catch(e=>A.toast(e.message));};}
@@ -332,6 +370,7 @@
       const select=document.createElement('select'); select.id='newUserCompany'; select.title='Company / workplace';
       form.appendChild(select);
     }
+    if(form&&!document.querySelector('#btnMigrateLocalUsers')){const b=document.createElement('button');b.type='button';b.id='btnMigrateLocalUsers';b.textContent='Migrate local users';b.onclick=()=>openMigrationCentre().catch(e=>A.toast(e.message));form.append(b);}
     const create = document.querySelector('#btnCreateUser');
     if (create && !create.dataset.centralAuth) {
       create.dataset.centralAuth='1';
