@@ -255,6 +255,29 @@
       const count=Object.values(perms).filter(Boolean).length;
       const row=document.createElement('div'); row.className='user-row';
       row.innerHTML='<div><strong>'+String(u.full_name||u.user_id).replace(/[&<>]/g,'')+'</strong><span>'+String(u.user_id).replace(/[&<>]/g,'')+' · '+(u.role==='superadmin'?'Super Admin':count+' permissions')+' · '+String(orgs).replace(/[&<>]/g,'')+(u.active?'':' · DISABLED')+'</span></div>';
+      for(const m of memberships){
+        const button=document.createElement('button');button.type='button';button.textContent='Workspace permissions — '+(m.organizations?.name||m.organization_id);
+        button.onclick=async()=>{
+          const actor=A.state.auth.user?.authUserId;
+          if(!actor||A.state.auth.user?.role!=='superadmin')return A.toast('Central Super Admin required.');
+          const d=document.createElement('dialog');d.className='mk-signing-dialog';
+          const h=document.createElement('h3');h.textContent='Workspace permissions: '+u.user_id+' — '+(m.organizations?.name||m.organization_id);d.append(h);
+          const fields={};for(const [key,label] of [['workspace_read','Read company documents'],['workspace_publish','Publish PDF snapshots']]){
+            const l=document.createElement('label'),input=document.createElement('input');input.type='checkbox';input.checked=m.permissions?.[key]===true;fields[key]=input;l.append(input,document.createTextNode(label));d.append(l);
+          }
+          const save=document.createElement('button'),cancel=document.createElement('button'),status=document.createElement('p');save.textContent='Save permissions';cancel.textContent='Cancel';status.setAttribute('role','status');d.append(status,save,cancel);cancel.onclick=()=>d.close();d.onclose=()=>d.remove();
+          save.onclick=async()=>{save.disabled=true;try{
+            if(A.state.auth.user?.authUserId!==actor||A.state.auth.user?.role!=='superadmin')throw Error('Account changed.');
+            const auth=await client.auth.getUser();if(auth.error||auth.data.user?.id!==actor)throw Error('Reconnect central account.');
+            if(fields.workspace_publish.checked&&!fields.workspace_read.checked)throw Error('Publishing requires read permission.');
+            const current=await client.from('organization_members').select('id,permissions').eq('user_id',u.id).eq('organization_id',m.organization_id).eq('active',true).single();if(current.error)throw current.error;
+            const permissions={...current.data.permissions,workspace_read:fields.workspace_read.checked,workspace_publish:fields.workspace_publish.checked};
+            const result=await client.from('organization_members').update({permissions}).eq('id',current.data.id).eq('active',true).eq('permissions',JSON.stringify(current.data.permissions)).select('id').single();if(result.error)throw result.error;
+            d.close();A.toast('Workspace permissions saved.');await refreshCentralUsers();
+          }catch(e){status.textContent=e.message||'Permission update failed.';}finally{save.disabled=false;}};
+          document.body.append(d);d.showModal();
+        };row.append(button);
+      }
       box.appendChild(row);
     }
   }
