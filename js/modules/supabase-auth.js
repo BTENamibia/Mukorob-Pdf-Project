@@ -359,6 +359,32 @@
 
   window.MukorobRefreshUsers = refreshCentralUsers;
   window.MukorobRefreshCompanies = refreshCompanies;
+  // Account settings never grant privileges locally; reconnect verifies the existing central identity.
+  function openAccountSettings(){
+    if(document.querySelector('#mkAccountSettings'))return;
+    const d=document.createElement('dialog');d.id='mkAccountSettings';d.className='mk-signing-dialog mk-cloud-dialog';
+    const add=(tag,value)=>{const e=document.createElement(tag);e.textContent=value;d.append(e);return e;};
+    add('h3','Account & Central Administration');
+    const u=A.state.auth.user;
+    add('p',u?((u.fullName||u.id)+' — '+(u.role==='superadmin'?(u.authProvider==='supabase'?'Central Super Admin':'Local Super Admin'):u.role)):'Not signed in');
+    const status=add('p','Connection not yet verified.');status.setAttribute('role','status');
+    const check=add('button','Check central connection'), reconnect=add('button','Reconnect central account'), close=add('button','Close');
+    const run=async(restore)=>{check.disabled=reconnect.disabled=true;status.textContent='Checking central account…';let timer;
+      try{
+        if(!client)throw Error('Central service is not available. Check your connection.');
+        const result=await Promise.race([client.auth.getUser(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Connection timed out. Please retry.')),12000);})]);
+        if(result.error||!result.data?.user)throw Error('No active central session. Save your work, sign out and sign in with existing credentials.');
+        const bundle=await profileFor(result.data.user.id);
+        if(!bundle.profile?.active)throw Error('Central profile is not active.');
+        const current=A.state.auth.user;
+        if(!current||A.normalizeId(current.id)!==A.normalizeId(bundle.profile.user_id))throw Error('Account mismatch. Sign out and sign in to the intended account.');
+        if(restore){applyCentralIdentity(result.data.user,bundle.profile,bundle.memberships);await A.renderRecentList();}
+        status.textContent=A.state.auth.user?.authProvider==='supabase'?'Central account verified and connected.':'Central identity verified. Select Reconnect central account.';
+      }catch(e){status.textContent=e.message;}finally{clearTimeout(timer);check.disabled=reconnect.disabled=false;}
+    };
+    check.onclick=()=>run(false);reconnect.onclick=()=>run(true);close.onclick=()=>d.close();d.onclose=()=>d.remove();document.body.append(d);d.showModal();
+  }
+  document.querySelector('#btnAccountSettings')?.addEventListener('click',openAccountSettings);
   window.MukorobSupabase = {get client(){return client;}, centralLogin, centralLogout, restoreCentral, provisionUser, refreshCentralUsers};
 
   const boot = async () => {
