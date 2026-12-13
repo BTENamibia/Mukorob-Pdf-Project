@@ -34,7 +34,7 @@ async function cloud(){
   const {data,error}=await withTimeout(store.list(uid,{limit:50,offset,sortBy:{column:'created_at',order:'desc'}}));if(error)throw error;
   if(!d.open||A.state.auth.user?.authUserId!==uid)throw Error('Account changed. Reopen Cloud.');
   list.replaceChildren();if(!data.length)add('p','No cloud PDFs on this page.',list);
-  for(const f of data){if(!f.id||!f.name.endsWith('.pdf'))continue;const row=add('div','',list);row.className='mk-cloud-row';const name=f.name.replace(/^[0-9a-f-]{36}--/,'');add('span',name+' ',row);const b=add('button','Open',row);b.onclick=()=>run(async()=>{if(!A.requirePermission('open'))return;const {data,error}=await withTimeout(store.download(uid+'/'+f.name),60000);if(error)throw error;const session=await withTimeout(c.auth.getUser());if(session.error||session.data.user?.id!==uid||A.state.auth.user?.authProvider!=='supabase')throw Error('Account changed.');await A.openFile(new File([data],name,{type:'application/pdf'}));d.close();});}
+  for(const f of data){if(!f.id||!f.name.endsWith('.pdf')||/^[0-9a-f-]{36}--editable\.pdf$/.test(f.name))continue;const row=add('div','',list);row.className='mk-cloud-row';const name=f.name.replace(/^[0-9a-f-]{36}--/,'');add('span',name+' ',row);const b=add('button','Open',row);b.onclick=()=>run(async()=>{if(!A.requirePermission('open'))return;const {data,error}=await withTimeout(store.download(uid+'/'+f.name),60000);if(error)throw error;const session=await withTimeout(c.auth.getUser());if(session.error||session.data.user?.id!==uid||A.state.auth.user?.authProvider!=='supabase')throw Error('Account changed.');await A.openFile(new File([data],name,{type:'application/pdf'}));d.close();});}
   search.oninput();
   const prev=add('button','Previous',list),next=add('button','Next',list);prev.disabled=offset===0;next.disabled=data.length<50;prev.onclick=()=>run(async()=>{offset=Math.max(0,offset-50);await refresh();});next.onclick=()=>run(async()=>{offset+=50;await refresh();});
  }
@@ -62,15 +62,18 @@ async function cloud(){
  status.textContent='Editable copy saved to Cloud.';
  });
  working.onclick=()=>run(async()=>{
- const {data,error}=await withTimeout(c.from('mk_cloud_checkpoints').select('id,name,source_path,annotations,rotations').order('created_at',{ascending:false}).limit(20));if(error)throw error;
+ const {data,error}=await withTimeout(c.from('mk_cloud_checkpoints').select('id,name,source_path').order('created_at',{ascending:false}).limit(20));if(error)throw error;
  if(!d.open||A.state.auth.user?.authUserId!==uid)throw Error('Account changed.');
  list.replaceChildren();if(!data.length)add('p','No editable Cloud copies.',list);
  for(const r of data){const row=add('div','',list);row.className='mk-cloud-row';add('span',r.name,row);const button=add('button','Continue editing',row);button.onclick=()=>run(async()=>{
  if(!A.requirePermission('open')||!A.requirePermission('annotate'))return;
- for(const a of r.annotations)if(!A.requirePermission(a.type==='signature'?'signature':a.type==='stamp'?'stamp':'annotate'))return;
+ const detail=await withTimeout(c.from('mk_cloud_checkpoints').select('annotations,rotations').eq('id',r.id).single());if(detail.error)throw detail.error;
+ if(A.state.auth.user?.authUserId!==uid)throw Error('Account changed.');
+ const {annotations,rotations}=detail.data;
+ for(const a of annotations)if(!A.requirePermission(a.type==='signature'?'signature':a.type==='stamp'?'stamp':'annotate'))return;
  const result=await withTimeout(store.download(r.source_path),60000);if(result.error)throw result.error;
  if(A.state.auth.user?.authUserId!==uid)throw Error('Account changed.');
- await A.openFile(new File([result.data],r.name,{type:'application/pdf'}),null,{docId:'cloud-'+r.id,userId:A.currentUserId(),workingAnnotations:r.annotations,workingRotations:r.rotations});d.close();
+ await A.openFile(new File([result.data],r.name,{type:'application/pdf'}),null,{docId:'cloud-'+r.id,userId:A.currentUserId(),workingAnnotations:annotations,workingRotations:rotations});d.close();
  });}
  const back=add('button','Back to PDF snapshots',list);back.onclick=()=>run(refresh);search.oninput();
  });
