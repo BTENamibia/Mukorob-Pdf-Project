@@ -313,6 +313,7 @@ async function openFile(file, fileHandle = null, checkpoint = null) {
     const hash = checkpoint ? 'library-'+checkpoint.docId : await hashBytes(buf.slice(0));
     if(checkpoint&&checkpoint.userId!==currentUserId())throw Error('Account changed.');
     const doc = await pdfjsLib.getDocument({ data: buf.slice(0) }).promise;
+    if(checkpoint&&checkpoint.userId!==currentUserId()){await doc.destroy();throw Error('Account changed.');}
 
     resetViewerState();
     state.pdfDoc = doc;
@@ -344,6 +345,7 @@ async function openFile(file, fileHandle = null, checkpoint = null) {
       state.annotations=structuredClone(checkpoint.workingAnnotations||[]);
       state.pageRotations=new Map(checkpoint.workingRotations||[]);
       layoutPages();buildThumbnails();
+      await window.MukorobAutosave?.recover();
     }else{
       state.annotations = (await MukorobDB.get('annotations_scoped', scopedKey(hash)))?.items || [];
       await window.MukorobAutosave?.recover();
@@ -351,7 +353,8 @@ async function openFile(file, fileHandle = null, checkpoint = null) {
     if(window.innerWidth<=719)await fitWidth();
     redrawAllAnnotations();
 
-    await saveRecent(file, hash, fileHandle);
+    // Editable checkpoints are reopened through the library, not as raw Recent PDFs.
+    if(!checkpoint)await saveRecent(file, hash, fileHandle);
     await renderRecentList();
     window.dispatchEvent(new CustomEvent('mukorob:document-opened', { detail: { hash, name: file.name, openedAt: Date.now() } }));
     toast(file.name + ' loaded — ' + state.numPages + ' pages');
