@@ -82,7 +82,10 @@ test('current download contains actual signature, initials, stamp and inserted t
   const src=c.toDataURL('image/png');
   A.state.annotations=[{id:'sig',page:1,type:'signature',src,rect:{x:.1,y:.2,w:.2,h:.05}},{id:'initial',page:2,type:'signature',initials:true,src,rect:{x:.1,y:.2,w:.1,h:.05}},{id:'stamp',page:2,type:'stamp',src,rect:{x:.4,y:.2,w:.2,h:.05}},{id:'text',page:1,type:'text',text:'12 December 2026',fontSize:12,rect:{x:.1,y:.4,w:.4,h:.04}}];
  });
- const pending=page.waitForEvent('download');await page.locator('#btnDownload').click();const download=await pending;
+ const pending=page.waitForEvent('download');
+ if(await page.locator('#btnDownload').isVisible())await page.locator('#btnDownload').click();
+ else {await page.locator('#btnTools').click();await page.locator('#toolDownload').click();}
+ const download=await pending;
  expect(download.suggestedFilename()).toContain('Mukorob edited');
  const bytes=Array.from(fs.readFileSync(await download.path()));
  const result=await page.evaluate(async bytes=>{
