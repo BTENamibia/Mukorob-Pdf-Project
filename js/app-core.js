@@ -528,6 +528,31 @@ async function fitPage() {
   setScale(Math.min(Math.max(240,$('#viewer').clientWidth-40)/viewport.width,Math.max(240,$('#viewer').clientHeight-40)/viewport.height));
 }
 
+async function saveToDocumentLibrary(){
+  if(!canExportWorkingPdf()||!state.fileBytesForExport)return;
+  const owner=currentUserId(), hash=state.fileHash, name=state.fileName;
+  try{
+    await window.MukorobAutosave?.flush();
+    if(owner!==currentUserId()||hash!==state.fileHash)throw Error('Document or account changed.');
+    const bytes=new Blob([state.fileBytesForExport],{type:'application/pdf'});
+    await MukorobDB.put('annotations_scoped',{id:scopedKey(hash),userId:owner,hash,items:structuredClone(state.annotations)});
+    await MukorobDB.put('recent_scoped',{id:scopedKey(hash),userId:owner,hash,name,size:bytes.size,pages:state.numPages,lastOpened:Date.now(),bytes});
+    const all=(await getCurrentUserRecent()).sort((a,b)=>b.lastOpened-a.lastOpened);
+    for(const row of all.slice(20))await MukorobDB.del('recent_scoped',row.id);
+    await renderRecentList();
+    toast('Saved to Mukorob Document Library on this device.');
+  }catch(e){console.error(e);toast('Library save failed. Save a copy to your PC.');}
+}
+function showSaveOptions(){
+  if(!state.pdfDoc)return;
+  const d=document.createElement('dialog');d.className='mk-signing-dialog';
+  const h=document.createElement('h3');h.textContent='Save document';d.append(h);
+  const p=document.createElement('p');p.textContent='Device library: up to 20 documents. Cloud saves a flattened PDF snapshot.';d.append(p);
+  for(const [label,action] of [['Save to PC',downloadCurrentPdf],['Save to Mukorob Library',saveToDocumentLibrary],['Save to Mukorob Cloud',()=>document.querySelector('#toolCloud')?.click()],['Cancel',()=>{}]]){
+    const b=document.createElement('button');b.textContent=label;b.onclick=()=>{d.close();action();};d.append(b);
+  }
+  d.onclose=()=>d.remove();document.body.append(d);d.showModal();
+}
 async function downloadCurrentPdf() {
   if(!canExportWorkingPdf()||!state.fileBytesForExport)return;
   const button=$('#btnDownload');
@@ -1880,7 +1905,7 @@ function wireV04UI() {
   $('#toolMerge').addEventListener('click', () => { $('#toolsMenu').hidden=true; $('#mergeInput').click(); });
   $('#toolSaveAs').addEventListener('click', () => { $('#toolsMenu').hidden=true; saveCurrentPdfAs(); });
   $('#toolProperties').addEventListener('click', () => { $('#toolsMenu').hidden=true; showProperties(); });
-  $('#toolDownload').addEventListener('click', () => { $('#toolsMenu').hidden=true; $('#btnDownload').click(); });
+  $('#toolDownload').addEventListener('click', () => { $('#toolsMenu').hidden=true; showSaveOptions(); });
   $('#toolDownloadOriginal')?.addEventListener('click',()=>{$('#toolsMenu').hidden=true;downloadOriginalPdf();});
   $('#toolFullscreen').addEventListener('click', () => { $('#toolsMenu').hidden=true; $('#btnFullscreen').click(); });
   $('#toolTheme').addEventListener('click', () => { $('#toolsMenu').hidden=true; $('#btnTheme').click(); });
