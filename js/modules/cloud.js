@@ -24,23 +24,25 @@ async function cloud(){
  let timer;const result=await Promise.race([c.auth.getUser(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Cloud connection timed out. Check your internet connection and retry.')),12000);})]).finally(()=>clearTimeout(timer));
  if(!d.open)return;
  if(result.error||!result.data?.user)throw Error('Central session unavailable. Sign out and sign in again.');
- uid=result.data.user.id;store=c.storage.from(bucket);status.textContent='Connected. Loading documents…';
+ uid=result.data.user.id;if(A.state.auth.user?.authUserId!==uid)throw Error('Account changed. Reopen Cloud.');store=c.storage.from(bucket);status.textContent='Connected. Loading documents…';
  }catch(e){status.textContent=e.message;return;}
 
- const run=async(fn)=>{if(busy)return;busy=true;save.disabled=true;try{const {data,error}=await withTimeout(c.auth.getUser());if(error||data.user?.id!==uid||A.state.auth.user?.authProvider!=='supabase')throw Error('Account changed. Reopen Cloud.');await fn();}catch(e){status.textContent=e.message;}finally{busy=false;save.disabled=!A.state.fileBytesForExport;}};
+ const run=async(fn)=>{if(busy)return;busy=true;save.disabled=true;try{const {data,error}=await withTimeout(c.auth.getUser());if(error||data.user?.id!==uid||A.state.auth.user?.authUserId!==uid||A.state.auth.user?.authProvider!=='supabase')throw Error('Account changed. Reopen Cloud.');await fn();}catch(e){status.textContent=e.message;}finally{busy=false;save.disabled=!A.state.fileBytesForExport;}};
  async function refresh(){
   const {data,error}=await withTimeout(store.list(uid,{limit:50,offset,sortBy:{column:'created_at',order:'desc'}}));if(error)throw error;
   if(!d.open||A.state.auth.user?.authUserId!==uid)throw Error('Account changed. Reopen Cloud.');
   list.replaceChildren();if(!data.length)add('p','No cloud PDFs on this page.',list);
   for(const f of data){if(!f.id||!f.name.endsWith('.pdf'))continue;const row=add('div','',list);row.className='mk-cloud-row';const name=f.name.replace(/^[0-9a-f-]{36}--/,'');add('span',name+' ',row);const b=add('button','Open',row);b.onclick=()=>run(async()=>{if(!A.requirePermission('open'))return;const {data,error}=await withTimeout(store.download(uid+'/'+f.name),60000);if(error)throw error;const session=await withTimeout(c.auth.getUser());if(session.error||session.data.user?.id!==uid||A.state.auth.user?.authProvider!=='supabase')throw Error('Account changed.');await A.openFile(new File([data],name,{type:'application/pdf'}));d.close();});}
+  search.oninput();
   const prev=add('button','Previous',list),next=add('button','Next',list);prev.disabled=offset===0;next.disabled=data.length<50;prev.onclick=()=>run(async()=>{offset=Math.max(0,offset-50);await refresh();});next.onclick=()=>run(async()=>{offset+=50;await refresh();});
  }
  save.onclick=()=>run(async()=>{if(!A.state.fileBytesForExport)throw Error('Open a PDF first.');if(!A.requirePermission('download'))return;for(const a of A.state.annotations){if(!A.requirePermission(a.type==='signature'?'signature':a.type==='stamp'?'stamp':'annotate'))return;}
+ const source=A.state.fileBytesForExport,hash=A.state.fileHash,owner=A.state.auth.user?.id;
  const name=(A.state.fileName||'Document.pdf').replace(/[^a-zA-Z0-9._ -]/g,'_').slice(0,120).replace(/\.pdf$/i,'')+'.pdf';
  if(!confirm('Upload a private PDF snapshot to Mukorob Cloud?'))return;
  const bytes=await A.buildWorkingPdfBytes();if(!bytes)throw Error('PDF export failed.');
  if(bytes.byteLength>52428800)throw Error('Pilot supports PDFs up to 50 MB.');
- const {data,error}=await withTimeout(c.auth.getUser());if(error||data.user?.id!==uid)throw Error('Account changed.');
+ const {data,error}=await withTimeout(c.auth.getUser());if(error||data.user?.id!==uid||A.state.auth.user?.authUserId!==uid||A.state.auth.user?.id!==owner||A.state.fileHash!==hash||A.state.fileBytesForExport!==source)throw Error('Document or account changed. Retry saving.');
  const {error:uploadError}=await store.upload(uid+'/'+crypto.randomUUID()+'--'+name,new Blob([bytes],{type:'application/pdf'}),{contentType:'application/pdf',upsert:false});if(uploadError)throw uploadError;
  status.textContent='Saved to Cloud.';offset=0;await refresh();});
  try{await refresh();status.textContent='Connected to Mukorob Cloud.';}catch(e){status.textContent=e.message;}finally{busy=false;save.disabled=!A.state.fileBytesForExport;}
