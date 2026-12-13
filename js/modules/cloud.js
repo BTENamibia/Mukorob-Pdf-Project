@@ -57,13 +57,14 @@ async function cloud(){
  if(!confirm('Save the editable source and annotations privately to Cloud?'))return;
  const {error}=await store.upload(source_path,new Blob([source],{type:'application/pdf'}),{contentType:'application/pdf',upsert:false});if(error)throw error;
  if(A.state.auth.user?.authUserId!==uid)throw Error('Account changed after source upload.');
- const result=await c.from('mk_cloud_checkpoints').insert({id,name,source_path,annotations,rotations});
+ const parentMatch=/^library-cloud-([0-9a-f-]{36})$/i.exec(A.state.fileHash||'');
+ const result=await c.from('mk_cloud_checkpoints').insert({id,name,source_path,annotations,rotations,...(parentMatch?{parent_id:parentMatch[1]}:{})});
  if(result.error)throw Error('Source uploaded, but editable metadata could not be saved: '+result.error.message);
  status.textContent='Editable copy saved to Cloud.';
  });
  let category='active';
  const browse=async()=>{
- const {data,error}=await withTimeout(c.from('mk_cloud_checkpoints').select('id,name,source_path,folder,favourite,archived,trashed_at').order('created_at',{ascending:false}).limit(100));if(error)throw error;
+ const {data,error}=await withTimeout(c.from('mk_cloud_checkpoints').select('id,name,source_path,folder,favourite,archived,trashed_at,parent_id,created_at').order('created_at',{ascending:false}).limit(100));if(error)throw error;
  if(!d.open||A.state.auth.user?.authUserId!==uid)throw Error('Account changed.');
  list.replaceChildren();if(!data.length)add('p','No editable Cloud copies.',list);
  const categories=add('select','',list);categories.setAttribute('aria-label','Editable Cloud category');for(const [value,label] of [['active','Active'],['favourites','Favourites'],['archive','Archive'],['trash','Recycle bin']]){const o=add('option',label,categories);o.value=value;}categories.value=category;categories.onchange=()=>run(async()=>{category=categories.value;await browse();});
@@ -74,6 +75,13 @@ async function cloud(){
  const folder=add('button','Move to folder',row);folder.onclick=()=>run(async()=>{const name=prompt('Folder name (blank for Unfiled)',r.folder||'');if(name!==null)await change({folder:name.trim().slice(0,120)||null});});
  const archive=add('button',r.archived?'Unarchive':'Archive',row);archive.onclick=()=>run(()=>change({archived:!r.archived}));
  const trash=add('button','Recycle bin',row);trash.onclick=()=>run(async()=>{if(confirm('Move this editable copy to the recycle bin?'))await change({trashed_at:new Date().toISOString()});});
+ const history=add('button','Version history',row);history.onclick=()=>run(async()=>{
+ const result=await withTimeout(c.from('mk_cloud_checkpoints').select('id,name,parent_id,created_at').order('created_at',{ascending:false}).limit(500));if(result.error)throw result.error;
+ if(!d.open||A.state.auth.user?.authUserId!==uid)throw Error('Account changed.');
+ const ids=new Set([r.id]);let changed=true;while(changed){changed=false;for(const v of result.data){if(ids.has(v.id)&&v.parent_id&&!ids.has(v.parent_id)){ids.add(v.parent_id);changed=true;}if(v.parent_id&&ids.has(v.parent_id)&&!ids.has(v.id)){ids.add(v.id);changed=true;}}}
+ const lines=result.data.filter(v=>ids.has(v.id)).map(v=>v.name+' — '+new Date(v.created_at).toLocaleString());
+ alert('Related saved versions (latest 500 records):\n'+lines.join('\n'));
+ });
  const button=add('button','Continue editing',row);button.onclick=()=>run(async()=>{
  if(!A.requirePermission('open')||!A.requirePermission('annotate'))return;
  const detail=await withTimeout(c.from('mk_cloud_checkpoints').select('annotations,rotations').eq('id',r.id).single());if(detail.error)throw detail.error;
