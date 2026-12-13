@@ -48,6 +48,7 @@
       organizationSector: membership?.organizations?.sector || ''
     };
     A.state.auth.user = local;
+    localStorage.setItem('mk-central-linked:'+A.normalizeId(local.id),'1');
     if(local.role==='superadmin')localStorage.setItem('mukorob-central-superadmin-bootstrap-v2','activated');
     localStorage.removeItem('mukorob-pdf-session-v1');
     A.state.auth.session = authUser.id;
@@ -116,6 +117,7 @@
     // in Supabase Auth. This deliberately avoids signUp(), so a login attempt
     // cannot consume the Auth email rate limit.
     const local = await A.getUser(normalized);
+    if(localStorage.getItem('mk-central-linked:'+normalized))throw Error('This account is centrally registered. Sign in with your central credentials; local password fallback is disabled on this device.');
     if(local?.role==='superadmin' && localStorage.getItem('mukorob-central-superadmin-bootstrap-v2')) throw new Error('Central sign-in failed. Check your connection and credentials, then retry. No activation code is required.');
     if (local && !local.disabled) {
       const localHash = await A.hashPassword(password, local.passwordSalt);
@@ -354,7 +356,7 @@
         if(!confirm('Register '+u.id+' centrally as staff? Local records will remain unchanged.'))return;
         const perms=Object.fromEntries(Object.entries(permissions).map(([k,v])=>[k,v.checked]));
         await centralRequest({action:'create_user',userId:A.normalizeId(u.id),fullName:u.fullName||u.id,password:password.value,role:'staff',organizationId:company.value,permissions:perms});
-        password.value='';known.add(A.normalizeId(u.id));status.textContent='Central account created. User must verify sign-in on their device.';company.disabled=role.disabled=password.disabled=true;go.textContent='Registered';await refreshCentralUsers();
+        password.value='';known.add(A.normalizeId(u.id));localStorage.setItem('mk-central-linked:'+A.normalizeId(u.id),'1');status.textContent='Central account created. User must verify sign-in on their device.';company.disabled=role.disabled=password.disabled=true;go.textContent='Registered';await refreshCentralUsers();
       }catch(e){status.textContent=e.message||'Registration failed.';}finally{password.value='';go.disabled=known.has(A.normalizeId(u.id));}};
     }
     if(!local.length)add('p','No local users found on this device.');
