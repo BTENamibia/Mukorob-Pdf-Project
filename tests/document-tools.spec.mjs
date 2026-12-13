@@ -84,7 +84,7 @@ test('current download contains actual signature, initials, stamp and inserted t
  });
  const pending=page.waitForEvent('download');
  if(await page.locator('#btnDownload').isVisible())await page.locator('#btnDownload').click();
- else {await page.locator('#btnTools').click();await page.locator('#toolDownload').click();}
+ else {await page.locator('#btnTools').click();await page.locator('#toolDownload').click();await page.getByRole('button',{name:'Save to PC',exact:true}).click();}
  const download=await pending;
  expect(download.suggestedFilename()).toContain('Mukorob edited');
  const bytes=Array.from(fs.readFileSync(await download.path()));
