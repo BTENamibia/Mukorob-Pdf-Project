@@ -299,9 +299,12 @@ async function hashBytes(arrayBuffer) {
 /* ---------------------------------------------------------------------- */
 /* Opening a document                                                     */
 /* ---------------------------------------------------------------------- */
+let openingDocument=false;
 async function openFile(file, fileHandle = null) {
   if (!state.auth.user) { showAuth('login'); toast('Please sign in before opening a document.'); return; }
   if (!hasPermission('open')) { toast('Your account does not have permission to open PDFs.'); return; }
+  if(openingDocument)return;
+  openingDocument=true;
   try {
     await window.MukorobAutosave?.flush();
     window.MukorobAutosave?.pause();
@@ -348,7 +351,7 @@ async function openFile(file, fileHandle = null) {
     console.error(err);
     window.MukorobAutosave?.resume();
     toast('Could not open that PDF.');
-  }
+  } finally { openingDocument=false; }
 }
 
 async function restoreDraftSource(bytes,rotations=[]) {
