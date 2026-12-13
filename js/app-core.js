@@ -557,6 +557,10 @@ async function openSavedDocuments(){
     const render=()=>{list.replaceChildren();if(!active()){d.close();return;}for(const r of rows.filter(r=>r.name.toLowerCase().includes(search.value.toLowerCase()))){
       const row=add('div','',list);row.className='mk-cloud-row';add('span',r.name,row);
       const b=add('button','Open',row);b.onclick=()=>{if(owner!==currentUserId()||!requirePermission('open'))return;d.close();openFile(new File([r.bytes],r.name,{type:'application/pdf'}));};
+      const download=add('button','Download',row);download.onclick=()=>{
+        if(!active()||!requirePermission('download'))return;
+        const url=URL.createObjectURL(r.bytes);const link=document.createElement('a');link.href=url;link.download=r.name;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+      };
       const rename=add('button','Rename',row);rename.onclick=async()=>{
         if(!active()||!requirePermission('download'))return;
         const input=prompt('New document name',r.name);if(input===null)return;
