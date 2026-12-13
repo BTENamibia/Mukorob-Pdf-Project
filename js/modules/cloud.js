@@ -29,6 +29,9 @@ async function cloud(){
 
  const editable=add('button','Save editable copy to Cloud');d.insertBefore(editable,list);
  const working=add('button','Browse editable Cloud copies');d.insertBefore(working,list);
+ const usage=add('p','Storage usage not yet checked.');d.insertBefore(usage,list);
+ const usageButton=add('button','Check my storage usage');d.insertBefore(usageButton,list);
+ usageButton.onclick=()=>run(async()=>{const result=await withTimeout(c.rpc('mk_cloud_my_usage'));if(result.error)throw result.error;if(!d.open||A.state.auth.user?.authUserId!==uid)throw Error('Account changed.');const v=result.data?.[0];if(!v)throw Error('Usage unavailable.');usage.textContent='Your Cloud PDF storage: '+(Number(v.stored_bytes)/1048576).toFixed(2)+' MiB · '+v.object_count+' files. Excludes signing and annotation database storage.';});
  const run=async(fn)=>{if(busy)return;busy=true;save.disabled=true;try{const {data,error}=await withTimeout(c.auth.getUser());if(error||data.user?.id!==uid||A.state.auth.user?.authUserId!==uid||A.state.auth.user?.authProvider!=='supabase')throw Error('Account changed. Reopen Cloud.');await fn();}catch(e){status.textContent=e.message;}finally{busy=false;save.disabled=!A.state.fileBytesForExport;}};
  async function refresh(){
   const {data,error}=await withTimeout(store.list(uid,{limit:50,offset,sortBy:{column:'created_at',order:'desc'}}));if(error)throw error;
