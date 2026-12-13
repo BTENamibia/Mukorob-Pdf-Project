@@ -97,7 +97,7 @@
       <div class="sidebar-tabs">
         <button class="tab-btn active" data-tab="thumbs">Pages</button>
         <button class="tab-btn" data-tab="bookmarks">Bookmarks</button>
-        <button class="tab-btn" data-tab="recent">Recent</button>
+        <button class="tab-btn" data-tab="recent">My Documents</button>
       </div>
       <div class="tab-panel" id="panelThumbs"></div>
       <div class="tab-panel" id="panelBookmarks" hidden></div>
@@ -137,7 +137,7 @@
     <div class="menu-title">PDF tools</div>
     <button id="toolPrint">🖨 <span>Print PDF</span></button>
     <button id="toolESignature">✒ <span>E-signature</span></button>
-    <button id="toolCloud">☁ Mukorob Cloud</button><button id="toolActivateCentral">Activate Central Super Admin</button><button id="toolSigningLibrary">▤ <span>My signing library</span></button><button id="toolPasteAnnotation">▣ <span>Paste annotation</span></button><button id="toolInsertText">T <span>Insert text</span></button><button id="toolCompanyStamp">▣ <span>My company stamp</span></button>
+    <button id="toolCloud">☁ Mukorob Cloud</button><button id="toolActivateCentral">Activate Central Super Admin</button><button id="toolSigningLibrary">▤ <span>My Signing Library (signatures, initials &amp; stamps)</span></button><button id="toolPasteAnnotation">▣ <span>Paste annotation</span></button><button id="toolInsertText">T <span>Insert text</span></button><button id="toolCompanyStamp">▣ <span>My company stamp</span></button>
     <button id="toolUploadStamp">⇧ <span>Upload / change my stamp</span></button>
     <button id="toolPageOrganizer">▦ <span>Page organiser</span></button><button id="toolRotateLeft" title="Rotate page anticlockwise 90°" aria-label="Rotate page anticlockwise 90 degrees">↺ <span>Rotate anticlockwise</span></button>
     <button id="toolRotateRight" title="Rotate page clockwise 90°" aria-label="Rotate page clockwise 90 degrees">↻ <span>Rotate clockwise</span></button>
@@ -148,7 +148,7 @@
     <button id="toolSaveAs">▣ <span>Save As…</span></button>
     <button id="toolProperties">ⓘ <span>Document properties</span></button>
     <div class="menu-sep"></div>
-    <button id="toolDownload">↓ <span>Download current PDF (including edits)</span></button><button id="toolDownloadOriginal">↓ <span>Download original</span></button>
+    <button id="toolDownload">↓ <span>Save document…</span></button><button id="toolDownloadOriginal">↓ <span>Download original</span></button>
     <button id="toolFullscreen">⛶ <span>Fullscreen</span></button>
     <button id="toolTheme">◐ <span>Reading theme</span></button>
     <button id="toolAdmin" hidden>⚙ <span>Admin</span></button>
@@ -303,7 +303,7 @@
       <section>
         <h3>Features</h3>
         <label class="checkbox-row"><input type="checkbox" id="cfgAnnotations"> Allow annotations &amp; export</label>
-        <label class="checkbox-row"><input type="checkbox" id="cfgRecent"> Show recent files list</label>
+        <label class="checkbox-row"><input type="checkbox" id="cfgRecent"> Show My Documents library (20 files)</label>
       </section>
 
       <section>
