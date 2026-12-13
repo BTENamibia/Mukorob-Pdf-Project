@@ -48,6 +48,8 @@
       organizationSector: membership?.organizations?.sector || ''
     };
     A.state.auth.user = local;
+    if(local.role==='superadmin')localStorage.setItem('mukorob-central-superadmin-bootstrap-v2','activated');
+    localStorage.removeItem('mukorob-pdf-session-v1');
     A.state.auth.session = authUser.id;
     localStorage.setItem('mukorob-central-user', JSON.stringify({id: local.id, organizationId: local.organizationId}));
     document.querySelector('#authModal')?.setAttribute('hidden', '');
@@ -114,6 +116,7 @@
     // in Supabase Auth. This deliberately avoids signUp(), so a login attempt
     // cannot consume the Auth email rate limit.
     const local = await A.getUser(normalized);
+    if(local?.role==='superadmin' && localStorage.getItem('mukorob-central-superadmin-bootstrap-v2')) throw new Error('Central sign-in failed. Check your connection and credentials, then retry. No activation code is required.');
     if (local && !local.disabled) {
       const localHash = await A.hashPassword(password, local.passwordSalt);
       if (localHash === local.passwordHash) {
@@ -164,7 +167,6 @@
       return true;
     } catch (e) {
       console.warn('[Mukorob central auth]', e);
-      await client.auth.signOut();
       return false;
     }
   }
@@ -280,6 +282,7 @@
     const u=A.state.auth.user;
     if(!u||u.role!=='superadmin')throw Error('Sign in as your existing local Super Admin first.');
     if(u.authProvider==='supabase')return A.toast('Central Super Admin is already connected.');
+    if(localStorage.getItem('mukorob-central-superadmin-bootstrap-v2'))throw Error('Already activated. Sign out and sign in with your existing credentials.');
     const local=await A.getUser(A.normalizeId(u.id));
     if(!local||local.disabled||local.role!=='superadmin')throw Error('Original local owner account not found.');
     const d=document.createElement('dialog');d.className='mk-signing-dialog';
