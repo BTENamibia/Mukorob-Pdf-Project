@@ -535,9 +535,12 @@ async function saveToDocumentLibrary(){
   if(!canExportWorkingPdf()||!state.fileBytesForExport)return;
   const owner=currentUserId(), hash=state.fileHash, name=state.fileName;
   try{
+    const workingSource=new Blob([state.fileBytesForExport],{type:'application/pdf'});
+    const workingAnnotations=structuredClone(state.annotations);
+    const workingRotations=[...state.pageRotations.entries()];
     const bytes=await buildWorkingPdfBytes();
     if(!bytes||owner!==currentUserId()||hash!==state.fileHash)throw Error('Document or account changed.');
-    await MukorobDB.put('user-documents',{docId:owner+'::'+crypto.randomUUID(),userId:owner,name,sourceHash:hash,bytes:new Blob([bytes],{type:'application/pdf'}),savedAt:Date.now(),kind:'pdf-snapshot'});
+    await MukorobDB.put('user-documents',{docId:owner+'::'+crypto.randomUUID(),userId:owner,name,sourceHash:hash,bytes:new Blob([bytes],{type:'application/pdf'}),workingSource,workingAnnotations,workingRotations,savedAt:Date.now(),kind:'pdf-snapshot'});
     toast('Saved a PDF snapshot to My Saved Documents on this device.');
   }catch(e){console.error(e);toast('Library save failed. Save a copy to your PC.');}
 }
