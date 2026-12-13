@@ -2051,7 +2051,9 @@ function updateAuthUI(){
   const displayName=u ? (u.role==='superadmin' ? (u.fullName || 'Super Admin') : (u.fullName || u.id)) : '';
   const company=u?.organizationName || '';
   const workspaceCompany=company.replace(/\s+CC$/i,'').replace(/\s+\(Pty\)\s+Ltd\.?$/i,'');
-  $('#currentUserBadge').textContent=displayName;
+  const roleLabel=u?.role==='superadmin'?(u.authProvider==='supabase'?'Central Super Admin':'Local Super Admin'):displayName;
+  $('#currentUserBadge').textContent=roleLabel;
+  if($('#toolActivateCentral')) $('#toolActivateCentral').hidden=!u||u.role!=='superadmin'||u.authProvider==='supabase';
   $('#currentUserBadge').hidden=!u;
   $('#btnLogout').hidden=!u;
   if($('#btnLoginTop')) $('#btnLoginTop').hidden=!!u;
@@ -2061,7 +2063,7 @@ function updateAuthUI(){
   if($('#toolAdmin')) $('#toolAdmin').hidden=!u || u.role!=='superadmin';
   const bar=$('#identityBar');
   if(bar){
-    $('#identityUser').textContent=u ? (u.role==='superadmin' ? 'SUPER ADMIN · '+displayName : displayName+' · '+u.id) : '';
+    $('#identityUser').textContent=u ? (u.role==='superadmin' ? roleLabel+' · '+displayName : displayName+' · '+u.id) : '';
     $('#identityCompany').textContent=u?.role==='superadmin' && u.authProvider!=='supabase'
       ? 'LOCAL ONLY — Activate central account for Windows, Android & Web'
       : (workspaceCompany ? workspaceCompany+' - Internal Workplace' : (u ? 'Mukorob Internal Workplace' : ''));
