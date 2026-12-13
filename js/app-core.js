@@ -537,7 +537,7 @@ async function saveToDocumentLibrary(){
   try{
     const bytes=await buildWorkingPdfBytes();
     if(!bytes||owner!==currentUserId()||hash!==state.fileHash)throw Error('Document or account changed.');
-    await MukorobDB.put('user-documents',{docId:owner+'::'+crypto.randomUUID(),userId:owner,name,bytes:new Blob([bytes],{type:'application/pdf'}),savedAt:Date.now(),kind:'pdf-snapshot'});
+    await MukorobDB.put('user-documents',{docId:owner+'::'+crypto.randomUUID(),userId:owner,name,sourceHash:hash,bytes:new Blob([bytes],{type:'application/pdf'}),savedAt:Date.now(),kind:'pdf-snapshot'});
     toast('Saved a PDF snapshot to My Saved Documents on this device.');
   }catch(e){console.error(e);toast('Library save failed. Save a copy to your PC.');}
 }
@@ -563,7 +563,15 @@ async function openSavedDocuments(){
 
 
     const render=()=>{list.replaceChildren();if(!active()){d.close();return;}for(const r of rows.filter(r=>r.name.toLowerCase().includes(search.value.toLowerCase())&&(folder.value==='All folders'||(r.folder||'Unfiled')===folder.value)&&(view.value==='trash'?!!r.trashedAt:!r.trashedAt&&(view.value==='archived'?!!r.archived:!r.archived&&(view.value!=='favourites'||!!r.favourite))))){
-      const row=add('div','',list);row.className='mk-cloud-row';add('span',r.name,row);
+      const row=add('div','',list);row.className='mk-cloud-row';
+      const details=add('div','',row);add('span',r.name,details);
+      const date=new Date(r.savedAt);const info=add('small',Number.isFinite(date.getTime())?'Saved '+date.toLocaleString():'Saved date unavailable',details);info.style.display='block';
+      if(r.bytes?.size!=null)add('small',' · '+(r.bytes.size/1024/1024).toFixed(2)+' MB',details);
+
+      if(r.sourceHash&&!r.trashedAt){
+        const related=rows.filter(v=>v.sourceHash===r.sourceHash&&!v.trashedAt);
+        if(related.length>1){const history=add('button','Saved copies ('+related.length+')',row);history.onclick=()=>{if(!active())return;folder.value='All folders';view.value='active';search.value='';list.replaceChildren();for(const v of related){const line=add('div','',list);line.className='mk-cloud-row';add('span',v.name+' — '+new Date(v.savedAt).toLocaleString(),line);const open=add('button','Open copy',line);open.onclick=()=>{if(!active()||!requirePermission('open'))return;d.close();openFile(new File([v.bytes],v.name,{type:'application/pdf'}));};}const back=add('button','Back to documents',list);back.onclick=render;};}
+      }
       const b=add('button','Open',row);b.onclick=()=>{if(owner!==currentUserId()||!requirePermission('open'))return;d.close();openFile(new File([r.bytes],r.name,{type:'application/pdf'}));};
       const download=add('button','Download',row);download.onclick=()=>{
         if(!active()||!requirePermission('download'))return;
