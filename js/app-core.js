@@ -535,22 +535,37 @@ async function saveToDocumentLibrary(){
   if(!canExportWorkingPdf()||!state.fileBytesForExport)return;
   const owner=currentUserId(), hash=state.fileHash, name=state.fileName;
   try{
-    await window.MukorobAutosave?.flush();
-    if(owner!==currentUserId()||hash!==state.fileHash)throw Error('Document or account changed.');
-    const bytes=new Blob([state.fileBytesForExport],{type:'application/pdf'});
-    await MukorobDB.put('annotations_scoped',{id:scopedKey(hash),userId:owner,hash,items:structuredClone(state.annotations)});
-    await MukorobDB.put('recent_scoped',{id:scopedKey(hash),userId:owner,hash,name,size:bytes.size,pages:state.numPages,lastOpened:Date.now(),bytes});
-    const all=(await getCurrentUserRecent()).sort((a,b)=>b.lastOpened-a.lastOpened);
-    for(const row of all.slice(20))await MukorobDB.del('recent_scoped',row.id);
-    await renderRecentList();
-    toast('Saved to Mukorob Document Library on this device.');
+    const bytes=await buildWorkingPdfBytes();
+    if(!bytes||owner!==currentUserId()||hash!==state.fileHash)throw Error('Document or account changed.');
+    await MukorobDB.put('user-documents',{docId:owner+'::'+crypto.randomUUID(),userId:owner,name,bytes:new Blob([bytes],{type:'application/pdf'}),savedAt:Date.now(),kind:'pdf-snapshot'});
+    toast('Saved a PDF snapshot to My Saved Documents on this device.');
   }catch(e){console.error(e);toast('Library save failed. Save a copy to your PC.');}
 }
+async function openSavedDocuments(){
+  if(!state.auth.user||!requirePermission('open'))return;
+  const owner=currentUserId();
+  const d=document.createElement('dialog');d.className='mk-signing-dialog mk-cloud-dialog';
+  const add=(tag,value,parent=d)=>{const e=document.createElement(tag);e.textContent=value;parent.append(e);return e;};
+  add('h3','My Saved Documents');add('p','Saved PDF snapshots are separate from the 20 recent files. Stored on this device only.');
+  const close=add('button','Close');close.onclick=()=>d.close();d.onclose=()=>d.remove();
+  const search=add('input','');search.type='search';search.placeholder='Search saved documents';search.setAttribute('aria-label','Search saved documents');
+  const list=add('div','');list.className='mk-cloud-list';document.body.append(d);d.showModal();
+  try{
+    const rows=(await MukorobDB.getAll('user-documents')).filter(r=>r.userId===owner&&r.kind==='pdf-snapshot').sort((a,b)=>b.savedAt-a.savedAt);
+    if(!d.open||owner!==currentUserId()){if(d.open)d.close();return;}
+    const render=()=>{list.replaceChildren();for(const r of rows.filter(r=>r.name.toLowerCase().includes(search.value.toLowerCase()))){
+      const row=add('div','',list);row.className='mk-cloud-row';add('span',r.name,row);
+      const b=add('button','Open',row);b.onclick=()=>{if(owner!==currentUserId()||!requirePermission('open'))return;d.close();openFile(new File([r.bytes],r.name,{type:'application/pdf'}));};
+    }if(!list.children.length)add('p','No matching saved documents.',list);};
+    search.oninput=render;render();
+  }catch(e){add('p','Unable to load saved documents.',list);}
+}
+document.addEventListener('click',e=>{if(e.target.closest('#btnSavedDocuments'))openSavedDocuments();});
 function showSaveOptions(){
   if(!state.pdfDoc)return;
   const d=document.createElement('dialog');d.className='mk-signing-dialog';
   const h=document.createElement('h3');h.textContent='Save document';d.append(h);
-  const p=document.createElement('p');p.textContent='Device library: up to 20 documents. Cloud saves a flattened PDF snapshot.';d.append(p);
+  const p=document.createElement('p');p.textContent='Library and Cloud save PDF snapshots. Recent files remain limited to 20; saved documents are separate.';d.append(p);
   for(const [label,action] of [['Save to PC',downloadCurrentPdf],['Save to Mukorob Library',saveToDocumentLibrary],['Save to Mukorob Cloud',()=>document.querySelector('#toolCloud')?.click()],['Cancel',()=>{}]]){
     const b=document.createElement('button');b.textContent=label;b.onclick=()=>{d.close();action();};d.append(b);
   }
