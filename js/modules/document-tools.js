@@ -1,3 +1,4 @@
+import {studio} from './page-studio.js';
 import {pageLabel, extractionIndices, decoratePdf, imagesToPdf, formSchema, fillForm, exportWorkingPdf, extractPdf, combinePdfs} from './document-engine.mjs';
 const A=window.MukorobApp;
 window.MukorobPdfEngine={exportWorkingPdf};
@@ -164,6 +165,10 @@ function hub() {
   const extract=button('Extract pages',openExtract,v.body,'toolExtractCopy');extract.disabled=!A.state.pdfDoc;
   const decoration=button('Watermarks & page numbers',openDecoration,v.body,'toolDecoratePdf');decoration.disabled=!A.state.pdfDoc;
   const forms=button('Fill PDF form',()=>openForms(),v.body,'toolFillForm');forms.disabled=!A.state.pdfDoc;
+  for(const [mode,title] of [['ocr','Recognise text (OCR)'],['redact','Redact a copy'],['optimise','Optimise a PDF']]){
+    const b=button(title,()=>studio({A,modal,button,run,canCopy,workingBytes,name},mode),v.body,'studio-'+mode);
+    b.disabled=!A.state.pdfDoc;
+  }
   const credit=document.createElement('p');credit.className='hint';credit.textContent='Developed by Bradz Trading Enterprises CC';v.body.appendChild(credit);
 }
 function wire(){

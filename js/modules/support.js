@@ -10,6 +10,7 @@ function button(parent,title,action){
   const el=add(parent,'button',title);el.type='button';el.onclick=action;return el;
 }
 function download(filename,data){
+  if(window.mukorobNativeSave)return window.mukorobNativeSave(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),filename);
   const a=document.createElement('a');
   const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
   a.href=url;a.download=filename;document.body.append(a);a.click();a.remove();
@@ -30,10 +31,10 @@ function registration(body){
     input.type='text';input.autocomplete='off';inputs[key]=input;
   }
   const status=add(body,'p');status.setAttribute('role','status');
-  button(body,'Download registration request',()=>{
+  button(body,'Download registration request',async()=>{
     try{
       const data=requestData({type:'mukorob-staff-request-v1',...Object.fromEntries(Object.entries(inputs).map(([k,e])=>[k,e.value.trim()]))});
-      download('Mukorob-request.json',data);
+      if(await download('Mukorob-request.json',data)===false){status.textContent='Save cancelled.';return;}
       status.textContent='Download requested. No account has been created or request sent.';
     }catch(e){status.textContent=e.message;}
   });
@@ -79,7 +80,7 @@ function help(body){
     online:navigator.onLine,offlineWorker:!!navigator.serviceWorker?.controller,
     installed:matchMedia('(display-mode: standalone)').matches||!!navigator.standalone};
   add(body,'p','Only app version, connection, offline worker and installation state are included. Nothing is sent automatically.');
-  button(body,'Download diagnostics',()=>download('Mukorob-diagnostics.json',report));
+  button(body,'Download diagnostics',async()=>{try{await download('Mukorob-diagnostics.json',report);}catch(e){add(body,'p',e.message);}});
 }
 function centre(initial){
   if($('mkSupport'))return;
@@ -90,7 +91,7 @@ function centre(initial){
   button(head,'Close',()=>d.close());
   const nav=add(d,'nav'),body=add(d,'section');
   nav.setAttribute('aria-label','Support sections');
-  const views={Help:help,Install:installation,Registration:registration};
+  const views={Help:help,Install:installation,Downloads:downloads,Registration:registration};
   function show(key){
     for(const item of nav.children)item.setAttribute('aria-pressed',String(item.textContent===key));
     for(const view of body.children)view.hidden=view.dataset.view!==key;
@@ -132,3 +133,54 @@ if(admin){
     }catch(e){window.MukorobApp.toast(e instanceof SyntaxError?'Invalid request file.':e.message);}
   };
 }
+
+const repository='BTENamibia/Mukorob-Pdf-Project';
+const github='https://github.com/'+repository;
+function link(parent,label,href){
+  const a=add(parent,'a',label);a.href=href;a.target='_blank';a.rel='noopener noreferrer';
+}
+async function metadata(path){
+  const response=await fetch('https://api.github.com/repos/'+repository+'/actions/'+path,{
+    credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',signal:AbortSignal.timeout(12000)
+  });
+  if(!response.ok)throw Error('GitHub build information is unavailable. Try again later.');
+  return response.json();
+}
+function downloads(body){
+  add(body,'h3','Download Centre');
+  const version=document.querySelector('meta[name=mukorob-version]').content;
+  add(body,'p','This device · v'+version+' · Free Testing Mode');
+  link(body,'Open the web app','https://btenamibia.github.io/Mukorob-Pdf-Project/');
+  add(body,'h4','Windows and Android test builds');
+  add(body,'p','For authorised testers only. Sign in to GitHub to download the ZIP. Verify your backup before changing installations. Keep your original browser profile.');
+  const status=add(body,'p');status.setAttribute('role','status');
+  const packages=add(body,'div');
+  const check=button(body,'Check available downloads',async()=>{
+    check.disabled=true;packages.replaceChildren();status.textContent='Checking release and QA results…';
+    try{
+      const [native,qa]=await Promise.all(['native-build','qa'].map(file=>
+        metadata('workflows/'+file+'.yml/runs?branch=main&event=push&status=success&per_page=10')));
+      const run=native.workflow_runs.find(r=>r.head_branch==='main'&&r.event==='push'&&r.conclusion==='success'&&
+        qa.workflow_runs.some(q=>q.head_sha===r.head_sha&&q.conclusion==='success'&&q.event==='push'&&q.head_branch==='main'));
+      if(!Number.isSafeInteger(run?.id))throw Error('No main build with matching QA results is available yet.');
+      const {artifacts}=await metadata('runs/'+run.id+'/artifacts');
+      for(const [key,title,notice] of [
+        ['windows','Windows','Unsigned test installer. Extract the ZIP and verify the source before running Setup.'],
+        ['android','Android','Debug APK. A different signing key can prevent upgrades. Keep the existing installation and contact your administrator if this happens.']
+      ]){
+        const item=artifacts.find(a=>a.name==='mukorob-pdf-'+key+'-v'+version+(key==='windows'?'-test':'-debug')&&!a.expired&&Number.isSafeInteger(a.id));
+        if(!item)continue;
+        const row=add(packages,'div');row.className='mk-package';
+        add(row,'strong',title+' · v'+version);add(row,'p',notice);
+        link(row,'Download '+title+' ZIP',github+'/actions/runs/'+run.id+'/artifacts/'+item.id);
+        add(row,'small',(item.size_in_bytes/1048576).toFixed(1)+' MiB · Expires '+new Date(item.expires_at).toLocaleDateString());
+        if(item.digest)add(row,'small',item.digest);
+      }
+      status.textContent=packages.childElementCount?'Matching build and QA results found.':'No unexpired packages for this version. Check for a web update.';
+    }catch(e){status.textContent=e.message||'Unable to check builds.';}
+    finally{check.disabled=false;}
+  });
+  link(body,'Build history',github+'/actions/workflows/native-build.yml');
+  add(body,'p','Use Install for browser installation steps or Registration to request an account.');
+}
+for(const id of ['homeDownloads','toolDownloads'])$(id)?.addEventListener('click',()=>centre('Downloads'));

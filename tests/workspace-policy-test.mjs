@@ -8,7 +8,7 @@ const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const [admin,publisher,reviewer,other,staff,org,second,folder,doc,wide]=Array.from({length:10},(_,i)=>id(i+1));
 const as=async(user)=>db.exec(`reset role;set role authenticated;set test.uid='${user}'`);
 const count=async table=>(await db.query('select count(*)::int as n from '+table)).rows[0].n;
-const migration=fs.readFileSync(new URL('../supabase/migrations/20261214230000_workspace_review.sql',import.meta.url),'utf8');
+const migration=fs.readFileSync(new URL('../supabase/migrations/20261214221713_workspace_review.sql',import.meta.url),'utf8');
 try{
 await db.exec(`
 create role authenticated;

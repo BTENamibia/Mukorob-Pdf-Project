@@ -204,7 +204,7 @@
     const empty=$('#emptyState');
     const open=$('#btnOpenEmpty');
     if(empty&&open&&!$('#btnScanDocument')){
-      const b=makeButton('Scan document',openScanner,empty,'btnScanDocument','text-btn mk-scanner-launch');
+      const b=makeButton('Scan document',openScanner,$('#mkOpenActions')||empty,'btnScanDocument','text-btn mk-scanner-launch');
       b.title='Scan one or more pages using your camera';
     }
     const menu=$('#toolsMenu');

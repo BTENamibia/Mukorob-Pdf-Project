@@ -1,3 +1,11 @@
+# Mukorob PDF v0.12.0 · Free Testing Mode
+
+[Release and testing guide](docs/RELEASE-v0.12.0.md) · [Migration checklist](docs/continuation.md)
+
+This release adds the responsive workspace, department access, approval history, Support and Download Centres, verified backup import, searchable English OCR copies, redaction and optimisation. Native installers are controlled test builds.
+
+## Previous releases
+
 # Mukorob PDF v0.10.1 — Public Launch Candidate
 
 Mukorob PDF is a local-first PDF Reader & Editor developed by Bradz Trading Enterprises CC (BTE Namibia). The v0.10.1 build adds mobile camera scanning and refreshes the approved mobile/PWA icon.

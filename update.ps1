@@ -12,7 +12,12 @@ try {
   $source=Get-ChildItem -LiteralPath $Extract -Directory | Select-Object -First 1
   if(-not $source){ throw 'The downloaded Mukorob PDF package is empty.' }
   if(-not (Test-Path $Dest)){ New-Item -ItemType Directory -Path $Dest -Force | Out-Null }
-  Copy-Item -LiteralPath (Join-Path $source.FullName '*') -Destination $Dest -Recurse -Force
+  foreach($file in @('VERSION.txt','index.html','sw.js','js/app.js','js/modules/document-engine.mjs','css/app.css')){
+    if(-not (Test-Path -LiteralPath (Join-Path $source.FullName $file) -PathType Leaf)){ throw "Incomplete update package: $file" }
+  }
+  Get-ChildItem -LiteralPath $source.FullName -Force |
+    Where-Object { $_.Name -notin @('.github','android','windows','tests','docs','supabase') } |
+    Copy-Item -Destination $Dest -Recurse -Force
   $version=Get-Content -LiteralPath (Join-Path $Dest 'VERSION.txt') -Raw
   if(-not $Silent){ Add-Type -AssemblyName PresentationFramework; [System.Windows.MessageBox]::Show(("Mukorob PDF has been updated to v{0}. Your browser-stored users and documents are preserved." -f $version.Trim()),'Mukorob PDF update','OK','Information') | Out-Null }
   exit 0

@@ -16,7 +16,7 @@ function Send-Bytes($ctx,[byte[]]$bytes,$contentType){
 }
 function IsLocalOrigin($ctx){
   $origin=$ctx.Request.Headers['Origin']
-  return [string]::IsNullOrWhiteSpace($origin) -or $origin -eq $prefix
+  return [string]::IsNullOrWhiteSpace($origin) -or $origin.TrimEnd('/') -eq $prefix.TrimEnd('/')
 }
 
 while ($listener.IsListening) {
@@ -46,7 +46,7 @@ while ($listener.IsListening) {
 
     $bytes=[IO.File]::ReadAllBytes($full)
     $ext=[IO.Path]::GetExtension($full).ToLowerInvariant()
-    $types=@{'.html'='text/html; charset=utf-8';'.js'='text/javascript; charset=utf-8';'.css'='text/css; charset=utf-8';'.json'='application/json';'.webmanifest'='application/manifest+json';'.png'='image/png';'.jpg'='image/jpeg';'.jpeg'='image/jpeg';'.svg'='image/svg+xml';'.ico'='image/x-icon'}
+    $types=@{'.html'='text/html; charset=utf-8';'.js'='text/javascript; charset=utf-8';'.mjs'='text/javascript; charset=utf-8';'.css'='text/css; charset=utf-8';'.json'='application/json';'.webmanifest'='application/manifest+json';'.png'='image/png';'.jpg'='image/jpeg';'.jpeg'='image/jpeg';'.svg'='image/svg+xml';'.ico'='image/x-icon'}
     $type=if($types.ContainsKey($ext)){$types[$ext]}else{'application/octet-stream'}
     Send-Bytes $ctx $bytes $type
   } catch {
