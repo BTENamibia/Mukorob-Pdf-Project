@@ -334,21 +334,21 @@
     const {data:profiles,error}=await client.from('profiles').select('user_id,active');if(error)throw error;
     const orgs=(await centralRequest({action:'list_companies'})).companies||[];
     await verify();
-    const d=document.createElement('dialog');d.className='mk-signing-dialog mk-cloud-dialog';
+    const d=document.createElement('dialog');d.className='mk-signing-dialog mk-cloud-dialog';Object.assign(d.style,{width:'min(760px, 92vw)',maxWidth:'92vw',overflowX:'hidden',boxSizing:'border-box'});
     const add=(tag,value,parent=d)=>{const e=document.createElement(tag);e.textContent=value;parent.append(e);return e;};
     add('h3','Local User Migration Centre');add('p','Accounts on this device only. Local files and credentials are not uploaded or deleted. Confirm each company and permissions before registering.');
     const close=add('button','Close');close.onclick=()=>d.close();d.onclose=()=>d.remove();
     const known=new Set(profiles.map(p=>A.normalizeId(p.user_id)));
     for(const u of local){
-      const row=add('div','');row.className='mk-cloud-row';
+      const row=add('div','');row.className='mk-cloud-row';Object.assign(row.style,{display:'flex',flexDirection:'column',alignItems:'stretch',gap:'10px',minWidth:'0',padding:'14px',marginBottom:'12px',overflowWrap:'anywhere'});
       add('strong',(u.fullName||u.id)+' — '+u.id,row);
       if(known.has(A.normalizeId(u.id))){add('p','Central ID exists — verify ownership by signing in. No duplicate created.',row);continue;}
       if(u.disabled||u.role==='superadmin'){add('p','Disabled or Super Admin account — excluded from staff migration.',row);continue;}
-      const company=add('select','',row);company.setAttribute('aria-label','Company for '+u.id);add('option','Select company',company).value='';
+      add('label','Company / workplace',row);const company=add('select','',row);company.style.width='100%';company.setAttribute('aria-label','Company for '+u.id);add('option','Select company',company).value='';
       for(const o of orgs.filter(o=>o.status==='active'))add('option',o.name,company).value=o.id;
-      const role=add('select','',row);role.setAttribute('aria-label','Central role');add('option','Staff',role).value='staff';add('option','Company Administrator',role).value='org_admin';role.value='staff';
-      const permissions={};for(const [key,value] of Object.entries(u.permissions||{})){if(typeof value!=='boolean')continue;const label=add('label','',row),check=add('input','',label);check.type='checkbox';check.checked=false;label.append(document.createTextNode(key+(value?' (previously enabled)':'')));permissions[key]=check;}
-      const password=add('input','',row);password.type='password';password.autocomplete='new-password';password.placeholder='User-chosen central password';password.setAttribute('aria-label','New central password for '+u.id);
+      add('label','Central role',row);const role=add('select','',row);role.style.width='100%';role.setAttribute('aria-label','Central role');add('option','Staff',role).value='staff';add('option','Company Administrator',role).value='org_admin';role.value='staff';
+      add('p','Review permissions (select only those authorised for this account)',row);const permissionGrid=add('div','',row);Object.assign(permissionGrid.style,{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(190px,100%),1fr))',gap:'8px'});const permissions={};for(const [key,value] of Object.entries(u.permissions||{})){if(typeof value!=='boolean')continue;const label=add('label','',permissionGrid),check=add('input','',label);Object.assign(label.style,{display:'flex',alignItems:'center',gap:'8px',minWidth:'0'});check.type='checkbox';check.style.width='auto';check.style.flexShrink='0';check.checked=false;label.append(document.createTextNode(key+(value?' (previously enabled)':'')));permissions[key]=check;}
+      add('label','Central password (minimum 12 characters)',row);const password=add('input','',row);password.style.width='100%';password.style.boxSizing='border-box';password.type='password';password.autocomplete='new-password';password.placeholder='User-chosen central password';password.setAttribute('aria-label','New central password for '+u.id);
       const go=add('button','Register centrally',row),status=add('p','Local only',row);
       go.onclick=async()=>{go.disabled=true;try{
         await verify();if(!d.open)throw Error('Migration closed.');
