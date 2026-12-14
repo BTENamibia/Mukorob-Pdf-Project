@@ -92,5 +92,45 @@ const MukorobDB = (() => {
     return Array.from(db.objectStoreNames);
   }
 
-  return { get, getAll, put, del, stores };
+  // Read a consistent snapshot even when an autosave is pending in another tab.
+  async function snapshot() {
+    const db=await open();
+    const names=Array.from(db.objectStoreNames);
+    return new Promise((resolve,reject)=>{
+      const tx=db.transaction(names,'readonly');
+      const rows=Object.create(null);
+      tx.oncomplete=()=>resolve(rows);
+      tx.onabort=()=>reject(tx.error||Error('Backup was interrupted.'));
+      for(const name of names){
+        const req=tx.objectStore(name).getAll();
+        req.onsuccess=()=>{rows[name]=req.result;};
+      }
+    });
+  }
+
+  async function importSnapshot(data,firstRun,authorized) {
+    const db=await open();
+    const names=Object.keys(data);
+    if(!names.includes('users')||names.some(name=>!db.objectStoreNames.contains(name)||!Array.isArray(data[name])))
+      throw Error('Backup stores are incompatible. No records imported.');
+    return new Promise((resolve,reject)=>{
+      const tx=db.transaction(names,'readwrite');
+      const counts=Object.create(null);
+      let reason;
+      tx.oncomplete=()=>resolve(counts);
+      tx.onabort=()=>reject(reason||Error('Restore failed. No records imported. Check device storage.'));
+      const check=tx.objectStore('users').count();
+      check.onsuccess=()=>{
+        try{
+          if(!authorized()||(firstRun&&check.result!==0))throw Error('Account state changed. Reopen migration.');
+          for(const name of names){
+            const store=tx.objectStore(name);
+            for(const item of data[name])store.put(item);
+            counts[name]=data[name].length;
+          }
+        }catch(error){reason=error;tx.abort();}
+      };
+    });
+  }
+  return { get, getAll, put, del, stores, snapshot, importSnapshot };
 })();

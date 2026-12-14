@@ -1,14 +1,18 @@
 {
   "name": "mukorob-pdf",
   "private": true,
-  "version": "0.11.0",
+  "version": "0.12.0",
   "scripts": {
-    "test": "node tests/smoke-test.mjs && node tests/document-workflows-test.mjs && node tests/draft-recovery-test.mjs && node tests/scanner-module-test.mjs",
+    "test": "node tests/smoke-test.mjs && node tests/document-workflows-test.mjs && node tests/draft-recovery-test.mjs && node tests/scanner-module-test.mjs && node tests/workspace-policy-test.mjs",
     "test:browser": "playwright test"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.6.3",
     "@playwright/test": "^1.55.0",
+    "@tesseract.js-data/eng": "1.0.0",
     "pdf-lib": "1.17.1",
-    "pdfjs-dist": "3.11.174"
+    "pdfjs-dist": "3.11.174",
+    "tesseract.js": "6.0.1",
+    "tesseract.js-core": "6.0.0"
   }
 }

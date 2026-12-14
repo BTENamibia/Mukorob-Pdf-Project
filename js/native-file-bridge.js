@@ -30,3 +30,33 @@
   window.addEventListener('mukorob-native-pdf',acceptNativePdf);
   window.addEventListener('load',acceptNativePdf);
 })();
+
+// Android System WebView does not handle <a download> blob URLs.
+// Use a user-selected destination and one bounded message per acknowledgement.
+if(location.hostname==='appassets.androidplatform.net'){
+  let saving=false;
+  window.mukorobNativeSave=async(blob,name)=>{
+    const bridge=window.MukorobSave;
+    if(!bridge)throw Error('Update Android System WebView to save files.');
+    if(saving)throw Error('Finish the current save first.');
+    saving=true;
+    let offset=0;
+    try{
+      return await new Promise((resolve,reject)=>{
+        bridge.onmessage=async({data})=>{
+          try{
+            if(data==='saved')return resolve(true);
+            if(data==='cancelled')return resolve(false);
+            if(data!=='next'||offset>=blob.size)throw Error('Android could not write the complete file.');
+            const chunk=new Uint8Array(await blob.slice(offset,offset+98304).arrayBuffer());
+            offset+=chunk.length;
+            let str='';
+            for(let i=0;i<chunk.length;i+=8192)str+=String.fromCharCode(...chunk.subarray(i,i+8192));
+            bridge.postMessage(btoa(str));
+          }catch(e){reject(e);}
+        };
+        bridge.postMessage(JSON.stringify({size:blob.size,name,mime:blob.type.split(';')[0]}));
+      });
+    }finally{bridge.onmessage=null;saving=false;}
+  };
+}

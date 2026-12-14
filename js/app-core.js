@@ -594,6 +594,7 @@ async function openSavedDocuments(){
       };}
       const download=add('button','Download',row);download.onclick=()=>{
         if(!active()||!requirePermission('download'))return;
+        if(window.mukorobNativeSave)return window.mukorobNativeSave(r.bytes,r.name).catch(e=>toast(e.message));
         const url=URL.createObjectURL(r.bytes);const link=document.createElement('a');link.href=url;link.download=r.name;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
       };
       const trash=add('button',r.trashedAt?'Restore document':'Move to recycle bin',row);trash.onclick=async()=>{
@@ -648,8 +649,13 @@ async function downloadCurrentPdf() {
     const name=state.fileName||'document.pdf';
     const bytes=await buildWorkingPdfBytes();
     if(expected && !edited)throw new Error('Annotation state mismatch');
+    const output=edited?name.replace(/\.pdf$/i,'')+' (Mukorob edited).pdf':name;
+    if(window.mukorobNativeSave){
+      if(await saveBytesAs(bytes,output))await writeAudit(edited?'download-edited':'download',{file:name});
+      return;
+    }
     const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
-    const a=document.createElement('a');a.href=url;a.download=edited?name.replace(/\.pdf$/i,'')+' (Mukorob edited).pdf':name;
+    const a=document.createElement('a');a.href=url;a.download=output;
     document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
     toast(edited?'Edited PDF download started.':'PDF download started.');
     await writeAudit(edited?'download-edited':'download',{file:name});
@@ -660,6 +666,7 @@ async function downloadCurrentPdf() {
 function downloadOriginalPdf() {
   if (!state.fileBytesForExport) return;
   const blob = new Blob([state.fileBytesForExport], { type: 'application/pdf' });
+  if(window.mukorobNativeSave)return window.mukorobNativeSave(blob,state.fileName||'document.pdf').catch(e=>toast(e.message));
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -1718,6 +1725,7 @@ async function loadPdfLibDocument() {
 
 async function saveBytesAs(bytes, suggestedName, mime='application/pdf') {
   const blob = new Blob([bytes], { type: mime });
+  if(window.mukorobNativeSave)return window.mukorobNativeSave(blob,suggestedName);
   const isPdf=mime==='application/pdf';
   if ('showSaveFilePicker' in window) {
     try {

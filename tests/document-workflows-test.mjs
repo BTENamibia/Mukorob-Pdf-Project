@@ -56,3 +56,27 @@ assert.equal((await lib.PDFDocument.load(filled)).getForm().getFields().length,4
 const combined=await lib.PDFDocument.load(await combinePdfs(lib,[filled,filled]));assert.equal(combined.getPageCount(),4);assert.equal(combined.getForm().getFields().length,0);
 await assert.rejects(()=>combinePdfs(lib,[filled]));await assert.rejects(()=>extractPdf(lib,filled,'3'));
 console.log('Combine/extract: page order, rotations, forms, input validation and unchanged source PASS');
+for(const [mode,width] of [['odd',600],[' EVEN ',800]]){
+  const copy=await lib.PDFDocument.load(await extractPdf(lib,filled,mode));
+  assert.equal(copy.getPageCount(),1);
+  assert.equal(copy.getPage(0).getWidth(),width);
+  const single=await copy.save();
+  await assert.rejects(()=>extractPdf(lib,single,'even'),/no even pages/);
+}
+await assert.rejects(()=>extractPdf(lib,filled,' '),/Enter pages/);
+
+for(const angle of [0,90,180,270]){
+  const source=await lib.PDFDocument.create();
+  const page=source.addPage([640,800]);
+  page.setCropBox(30,50,500,660);page.setRotation(lib.degrees(angle));
+  const original=await source.save();
+  const result=await lib.PDFDocument.load(await decoratePdf(lib,original,{
+    numbering:true,prefix:'BTE-',digits:6,start:9,position:'left'
+  }));
+  const stream=contents(result.getPage(0));
+  assert.ok(stream.includes(Buffer.from('BTE-000009').toString('hex').toUpperCase()));
+  const pt=visiblePoint(24,(angle%180?500:660)-24,500,660,angle);
+  assert.ok(stream.includes(' '+(pt.x+30)+' '+(pt.y+50)+' Tm'),'Bates label crop offset '+angle);
+}
+await assert.rejects(()=>decoratePdf(lib,filled,{numbering:true,digits:14}),/digits/);
+console.log('Bates numbering with crop offsets and four rotations passed.');

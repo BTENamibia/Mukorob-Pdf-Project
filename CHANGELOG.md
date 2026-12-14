@@ -1,3 +1,11 @@
+# Mukorob PDF v0.12.0 · Free Testing Mode
+
+[Release and testing guide](docs/RELEASE-v0.12.0.md) · [Migration checklist](docs/continuation.md)
+
+This release adds the responsive workspace, department access, approval history, Support and Download Centres, verified backup import, searchable English OCR copies, redaction and optimisation. Native installers are controlled test builds.
+
+## Previous releases
+
 ## 0.10.0 — responsive zoom and PDF copy tools
 
 - Instant CSS zoom previews, anchor preservation, cancellation/coalescing and a two-render limit.

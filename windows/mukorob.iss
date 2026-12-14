@@ -1,4 +1,4 @@
-#define MyAppVersion "0.11.0"
+#define MyAppVersion "0.12.0"
 #define MyAppName "Mukorob PDF"
 [Setup]
 AppId={{F5A4A5E6-18C8-4B0E-B553-A8BA9904A351}
@@ -16,14 +16,16 @@ WizardStyle=modern
 ChangesAssociations=yes
 SetupIconFile=..\icons\mukorob.ico
 UninstallDisplayIcon={app}\icons\mukorob.ico
-CloseApplications=force
+CloseApplications=yes
 
 [Files]
-Source: "..\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: ".git\*,.github\*,android\*,windows\*,tests\*,docs\*,node_modules\*,dist\*,package-lock.json,package.json"
+Source: "..\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: ".git\*,.github\*,android\*,windows\*,tests\*,docs\*,supabase\*,node_modules\*,dist\*,package-lock.json,package.json"
 
 [Icons]
 Name: "{autoprograms}\Mukorob PDF"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\open-pdf.ps1"""; WorkingDir: "{app}"; IconFilename: "{app}\icons\mukorob.ico"
 Name: "{autodesktop}\Mukorob PDF"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\open-pdf.ps1"""; WorkingDir: "{app}"; IconFilename: "{app}\icons\mukorob.ico"; Tasks: desktopicon
+
+Name: "{autoprograms}\Mukorob PDF Update"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -File ""{app}\update.ps1"""; WorkingDir: "{app}"; IconFilename: "{app}\icons\mukorob.ico"
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional shortcuts:"

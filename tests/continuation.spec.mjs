@@ -1,0 +1,85 @@
+import {test,expect} from '@playwright/test';
+import fs from 'node:fs';
+
+const origin=process.env.MUKOROB_BASE_URL||'http://127.0.0.1:4173';
+test.beforeEach(async({page})=>{
+  await page.route('**/fixture.html',route=>route.fulfill({contentType:'text/html',body:
+    '<meta name="viewport" content="width=device-width"><button id="btnCloud">Cloud</button><div class="topbar-actions"></div><div id="toolsMenu"></div>'}));
+  await page.goto(new URL('fixture.html',origin+'/').href);
+  await page.evaluate(()=>{
+    window.MukorobApp={state:{auth:{user:{authProvider:'supabase',authUserId:'me',role:'superadmin'}},pdfDoc:{},numPages:5},
+      requirePermission:()=>true,toast:()=>{},normalizeId:s=>s,db:{getAll:async()=>[{id:'test',permissions:{open:true}}]}};
+    window.records=[];
+    window.allowed=true;
+    window.downloads=0;
+    const membership={organization_id:'one',permissions:{workspace_read:true},organizations:{name:'Office',status:'active'}};
+    const share={id:'doc',name:'Test.pdf',recipient_id:'me',expires_at:'2099-01-01'};
+    window.MukorobSupabase={client:{
+      auth:{getUser:async()=>({data:{user:{id:'me'}}})},
+      storage:{from:()=>({list:async()=>({data:[]}),download:()=>{window.downloads++;throw Error('Unexpected download');}})},
+      rpc:async()=>({data:[]}),
+      from(table){
+        const data={organization_members:window.allowed?[membership]:[],mk_workspace_documents:[share],mk_cloud_shares:[share],profiles:[]}[table];
+        return {data,select(){return this},eq(){return this},order(){return this},limit(){return this},
+          in:()=>window.offline?{error:Error('offline')}:{data:window.records},
+          insert:async row=>{window.records.push(row);return {}}};
+      }
+    }};
+  });
+});
+test('Share retains read state and handles unavailable receipts',async({page})=>{
+  await page.addScriptTag({path:'js/modules/cloud.js'});
+  const open=()=>page.locator('#btnShare').click();
+  await open();
+  await page.getByText('Mark as read').click();
+  await expect(page.getByText('Read',{exact:true})).toBeVisible();
+  await page.getByText('Close').click();
+  await open();
+  await expect(page.getByText('Read',{exact:true})).toBeVisible();
+  await page.getByText('Close').click();
+  await page.evaluate(()=>window.offline=true);
+  await open();
+  await expect(page.getByText(/Read status unavailable/)).toBeVisible();
+  await expect(page.getByText('Open shared PDF')).toBeVisible();
+  expect(await page.evaluate(()=>window.records)).toEqual([{share_id:'doc'}]);
+});
+test('Workspace rechecks membership before download',async({page})=>{
+  await page.addScriptTag({path:'js/modules/cloud.js'});
+  await page.locator('#btnCloud').click();
+  await page.getByText('Company workspaces').click();
+  await page.getByText('Office',{exact:true}).click();
+  await page.evaluate(()=>window.allowed=false);
+  await page.getByText('Open',{exact:true}).click();
+  await expect(page.getByText(/Workspace access changed/)).toBeVisible();
+  expect(await page.evaluate(()=>window.downloads)).toBe(0);
+});
+test('Successful migration survives a failed list refresh',async({page})=>{
+  const source=fs.readFileSync('js/modules/supabase-auth.js','utf8');
+  const centre=source.slice(source.indexOf('async function openMigrationCentre'),source.indexOf('function interceptUI'));
+  await page.addScriptTag({content:`
+    const A=window.MukorobApp,client=window.MukorobSupabase.client;
+    const centralRequest=async req=>req.action==='list_companies'?{companies:[{id:'one',name:'Office',status:'active'}]}:{};
+    const refreshCentralUsers=async()=>{throw Error('offline')};
+    ${centre}
+    openMigrationCentre();
+  `});
+  await page.locator('select').first().selectOption('one');
+  await page.locator('input[type=password]').fill('synthetic-only');
+  await page.locator('input[type=checkbox]').check();
+  let review;
+  page.on('dialog',async d=>{review=d.message();await d.accept()});
+  await page.getByText('Register centrally').click();
+  await expect(page.getByRole('status')).toHaveText(/Central account created.*Reopen/);
+  expect(review).toContain('Office\nStaff\nPermissions: open');
+  await expect(page.getByText('Registered')).toBeDisabled();
+  await expect(page.locator('input[type=password]')).toHaveValue('');
+});
+test('Extraction previews odd pages and blocks empty selection',async({page})=>{
+  await page.evaluate(async()=>{await import('./js/modules/document-tools.js');window.dispatchEvent(new Event('DOMContentLoaded'))});
+  await page.locator('#btnDocumentTools').click();
+  await page.locator('#toolExtractCopy').click();
+  await page.locator('input').fill('odd');
+  await expect(page.getByText(/3 of 5 pages selected/)).toBeVisible();
+  await page.locator('input').fill('');
+  await expect(page.locator('#btnExtractCopy')).toBeDisabled();
+});

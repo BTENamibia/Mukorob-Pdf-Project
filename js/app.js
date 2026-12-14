@@ -14,3 +14,6 @@ import './modules/scanner.js';
 import './modules/reader-controls.js';
 
 import './modules/cloud.js';
+
+import './modules/support.js';
+import './modules/home.js';

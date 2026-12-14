@@ -2,6 +2,8 @@ name: Mukorob PDF native installers
 on:
   pull_request:
     branches: [main]
+  push:
+    branches: [main]
   workflow_dispatch:
 
 jobs:
@@ -19,8 +21,8 @@ jobs:
       - name: Upload Windows test installer
         uses: actions/upload-artifact@v4
         with:
-          name: mukorob-pdf-windows-v0.11.0-test
-          path: dist/Mukorob-PDF-Setup-v0.11.0.exe
+          name: mukorob-pdf-windows-v0.12.0-test
+          path: dist/Mukorob-PDF-Setup-v0.12.0.exe
           if-no-files-found: error
   android:
     runs-on: ubuntu-latest
@@ -40,6 +42,6 @@ jobs:
       - name: Upload Android test APK
         uses: actions/upload-artifact@v4
         with:
-          name: mukorob-pdf-android-v0.11.0-debug
+          name: mukorob-pdf-android-v0.12.0-debug
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error

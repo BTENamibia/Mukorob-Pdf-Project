@@ -244,6 +244,100 @@
   }
 
 
+  async function workspacePermissions(u,m){
+    const actor=A.state.auth.user?.authUserId;
+    const check=async()=>{
+      const auth=await client.auth.getUser();
+      const current=A.state.auth.user;
+      if(!actor||auth.error||auth.data.user?.id!==actor||current?.authUserId!==actor||current?.role!=='superadmin')
+        throw Error('Reconnect as Central Super Admin.');
+    };
+    await check();
+    const org=m.organization_id;
+    const d=document.createElement('dialog');
+    d.className='mk-signing-dialog mk-workspace-admin';
+    const add=(tag,value,parent=d)=>{
+      const el=document.createElement(tag);
+      el.textContent=value;parent.append(el);return el;
+    };
+    add('h3','Workspace permissions');
+    add('p',u.user_id+' · '+(m.organizations?.name||org));
+    const box=(label,checked,parent=d)=>{
+      const line=add('label','',parent);
+      const input=add('input','',line);input.type='checkbox';input.checked=checked;
+      line.append(document.createTextNode(label));return input;
+    };
+    const fields={};
+    for(const [key,label] of [['workspace_read','Read company documents'],['workspace_publish','Publish PDF snapshots'],['workspace_approve','Review other publishers’ documents']]){
+      fields[key]=box(label,m.permissions?.[key]===true);
+    }
+    add('h4','Department folders');
+    add('p','Select folders this member can access. Company-wide documents remain visible to all workspace readers.');
+    const options=add('div','');
+    const selected=new Map();
+    const include=folder=>{
+      const checked=m.permissions?.workspace_departments?.includes(folder.id)===true;
+      selected.set(folder.id,box(folder.name,checked,options));
+    };
+    const name=add('input','');name.type='text';name.maxLength=70;
+    name.placeholder='New department name';name.setAttribute('aria-label',name.placeholder);
+    const create=add('button','Create folder');
+    const status=add('p','Loading folders…');status.setAttribute('role','status');
+    const save=add('button','Save permissions'),cancel=add('button','Close');
+    let busy=false;
+    const task=async fn=>{
+      if(busy)return;
+      busy=true;
+      const controls=[...d.querySelectorAll('input,button:not(:last-child)')];
+      controls.forEach(el=>el.disabled=true);
+      try{await check();if(d.open)await fn();}
+      catch(e){status.textContent=e.message||'Workspace update failed.';}
+      finally{busy=false;controls.forEach(el=>el.disabled=false);}
+    };
+    cancel.onclick=()=>d.close();d.onclose=()=>d.remove();
+    document.body.append(d);d.showModal();
+    let loaded=false,legacy=false;
+    create.onclick=()=>task(async()=>{
+      if(!loaded)throw Error('Reopen permissions to load folders first.');
+      if(!name.value.trim())throw Error('Enter a department name.');
+      const result=await client.from('mk_workspace_departments').insert({organization_id:org,name:name.value.trim()}).select('id,name').single();
+      if(result.error)throw Error(result.error.code==='23505'?'This department already exists.':result.error.message);
+      include(result.data);name.value='';
+      status.textContent='Folder created. Select it and save to grant access.';
+    });
+    save.onclick=()=>task(async()=>{
+      if(!loaded)throw Error('Reopen permissions to load folders first.');
+      const ids=[...selected].filter(([,input])=>input.checked).map(([id])=>id);
+      const changes=Object.fromEntries(Object.entries(fields).map(([key,input])=>[key,input.checked]));
+      if(!changes.workspace_read&&(changes.workspace_publish||changes.workspace_approve||ids.length))
+        throw Error('Publishing, reviews and department access require read permission.');
+      const permissions=legacy
+        ? {...m.permissions,workspace_publish:changes.workspace_publish,workspace_read:changes.workspace_read}
+        : {...m.permissions,...changes,workspace_departments:ids};
+      const result=await client.from('organization_members').update({permissions})
+        .eq('user_id',u.id).eq('organization_id',org).eq('active',true)
+        .eq('permissions',JSON.stringify(m.permissions)).select('id').single();
+      if(result.error)throw Error('Could not save. Refresh the user list and verify permissions before retrying.');
+      d.close();A.toast('Workspace permissions saved.');await refreshCentralUsers();
+    });
+    await task(async()=>{
+      const result=await client.from('mk_workspace_departments').select('id,name').eq('organization_id',org).order('name');
+      if(!d.open||A.state.auth.user?.authUserId!==actor)return;
+      if(['42P01','PGRST205'].includes(result.error?.code)&&!m.permissions?.workspace_departments?.length){
+        loaded=legacy=true;
+        fields.workspace_approve.parentElement.hidden=true;
+        name.hidden=create.hidden=true;
+        status.textContent='Departments and reviews are not enabled on this server.';
+        return;
+      }
+      if(result.error)throw result.error;
+      result.data.forEach(include);
+      if((m.permissions?.workspace_departments||[]).some(id=>!selected.has(id)))
+        throw Error('The folder list is incomplete. Changes are disabled.');
+      loaded=true;status.textContent=result.data.length?'':'No departments yet.';
+    });
+  }
+
   async function refreshCentralUsers() {
     if (!client || A.state.auth.user?.role !== 'superadmin') return;
     const {data,error} = await client.from('profiles').select('id,user_id,full_name,role,active,organization_members(organization_id,permissions,active,organizations:organization_id(name))').order('user_id');
@@ -259,26 +353,8 @@
       row.innerHTML='<div><strong>'+String(u.full_name||u.user_id).replace(/[&<>]/g,'')+'</strong><span>'+String(u.user_id).replace(/[&<>]/g,'')+' · '+(u.role==='superadmin'?'Super Admin':count+' permissions')+' · '+String(orgs).replace(/[&<>]/g,'')+(u.active?'':' · DISABLED')+'</span></div>';
       for(const m of memberships){
         const button=document.createElement('button');button.type='button';button.textContent='Workspace permissions — '+(m.organizations?.name||m.organization_id);
-        button.onclick=async()=>{
-          const actor=A.state.auth.user?.authUserId;
-          if(!actor||A.state.auth.user?.role!=='superadmin')return A.toast('Central Super Admin required.');
-          const d=document.createElement('dialog');d.className='mk-signing-dialog';
-          const h=document.createElement('h3');h.textContent='Workspace permissions: '+u.user_id+' — '+(m.organizations?.name||m.organization_id);d.append(h);
-          const fields={};for(const [key,label] of [['workspace_read','Read company documents'],['workspace_publish','Publish PDF snapshots']]){
-            const l=document.createElement('label'),input=document.createElement('input');input.type='checkbox';input.checked=m.permissions?.[key]===true;fields[key]=input;l.append(input,document.createTextNode(label));d.append(l);
-          }
-          const save=document.createElement('button'),cancel=document.createElement('button'),status=document.createElement('p');save.textContent='Save permissions';cancel.textContent='Cancel';status.setAttribute('role','status');d.append(status,save,cancel);cancel.onclick=()=>d.close();d.onclose=()=>d.remove();
-          save.onclick=async()=>{save.disabled=true;try{
-            if(A.state.auth.user?.authUserId!==actor||A.state.auth.user?.role!=='superadmin')throw Error('Account changed.');
-            const auth=await client.auth.getUser();if(auth.error||auth.data.user?.id!==actor)throw Error('Reconnect central account.');
-            if(fields.workspace_publish.checked&&!fields.workspace_read.checked)throw Error('Publishing requires read permission.');
-            const current=await client.from('organization_members').select('id,permissions').eq('user_id',u.id).eq('organization_id',m.organization_id).eq('active',true).single();if(current.error)throw current.error;
-            const permissions={...current.data.permissions,workspace_read:fields.workspace_read.checked,workspace_publish:fields.workspace_publish.checked};
-            const result=await client.from('organization_members').update({permissions}).eq('id',current.data.id).eq('active',true).eq('permissions',JSON.stringify(current.data.permissions)).select('id').single();if(result.error)throw result.error;
-            d.close();A.toast('Workspace permissions saved.');await refreshCentralUsers();
-          }catch(e){status.textContent=e.message||'Permission update failed.';}finally{save.disabled=false;}};
-          document.body.append(d);d.showModal();
-        };row.append(button);
+        button.onclick=()=>workspacePermissions(u,m).catch(e=>A.toast(e.message));
+        row.append(button);
       }
       box.appendChild(row);
     }
@@ -339,6 +415,18 @@
     add('h3','Local User Migration Centre');add('p','Accounts on this device only. Local files and credentials are not uploaded or deleted. Confirm each company and permissions before registering.');
     const close=add('button','Close');close.onclick=()=>d.close();d.onclose=()=>d.remove();
     const known=new Set(profiles.map(p=>A.normalizeId(p.user_id)));
+    const summary=add('p','');
+    const updateSummary=()=>{
+      const matched=local.filter(u=>known.has(A.normalizeId(u.id))).length;
+      const eligible=local.filter(u=>!known.has(A.normalizeId(u.id))&&!u.disabled&&u.role!=='superadmin').length;
+      summary.textContent=eligible+' eligible · '+matched+' existing central IDs · '+(local.length-eligible-matched)+' excluded. Verify sign-in separately.';
+    };
+    updateSummary();
+    const filter=add('input','');filter.type='search';filter.placeholder='Find a local user';filter.setAttribute('aria-label',filter.placeholder);
+    filter.oninput=()=>{
+      for(const row of d.querySelectorAll('.mk-cloud-row'))
+        row.hidden=!row.querySelector('strong').textContent.toLowerCase().includes(filter.value.trim().toLowerCase());
+    };
     for(const u of local){
       const row=add('div','');row.className='mk-cloud-row';Object.assign(row.style,{display:'flex',flexDirection:'column',alignItems:'stretch',gap:'10px',minWidth:'0',padding:'14px',marginBottom:'12px',overflowWrap:'anywhere'});
       add('strong',(u.fullName||u.id)+' — '+u.id,row);
@@ -347,16 +435,25 @@
       add('label','Company / workplace',row);const company=add('select','',row);company.style.width='100%';company.setAttribute('aria-label','Company for '+u.id);add('option','Select company',company).value='';
       for(const o of orgs.filter(o=>o.status==='active'))add('option',o.name,company).value=o.id;
       add('label','Central role',row);const role=add('select','',row);role.style.width='100%';role.setAttribute('aria-label','Central role');add('option','Staff',role).value='staff';add('option','Company Administrator',role).value='org_admin';role.value='staff';
-      add('p','Review permissions (select only those authorised for this account)',row);const permissionGrid=add('div','',row);Object.assign(permissionGrid.style,{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(190px,100%),1fr))',gap:'8px'});const permissions={};for(const [key,value] of Object.entries(u.permissions||{})){if(typeof value!=='boolean')continue;const label=add('label','',permissionGrid),check=add('input','',label);Object.assign(label.style,{display:'flex',alignItems:'center',gap:'8px',minWidth:'0'});check.type='checkbox';check.style.width='auto';check.style.flexShrink='0';check.checked=false;label.append(document.createTextNode(key+(value?' (previously enabled)':'')));permissions[key]=check;}
+      add('p','Review permissions (select only those authorised for this account)',row);const permissionGrid=add('div','',row);Object.assign(permissionGrid.style,{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(190px,100%),1fr))',gap:'8px'});const permissions={};for(const [key,value] of Object.entries(u.permissions||{})){if(typeof value!=='boolean'||key.startsWith('workspace_'))continue;const label=add('label','',permissionGrid),check=add('input','',label);Object.assign(label.style,{display:'flex',alignItems:'center',gap:'8px',minWidth:'0'});check.type='checkbox';check.style.width='auto';check.style.flexShrink='0';check.checked=false;label.append(document.createTextNode(key+(value?' (previously enabled)':'')));permissions[key]=check;}
       add('label','Central password (minimum 12 characters)',row);const password=add('input','',row);password.style.width='100%';password.style.boxSizing='border-box';password.type='password';password.autocomplete='new-password';password.placeholder='User-chosen central password';password.setAttribute('aria-label','New central password for '+u.id);
-      const go=add('button','Register centrally',row),status=add('p','Local only',row);
+      const go=add('button','Register centrally',row),status=add('p','Local only',row);status.setAttribute('role','status');
       go.onclick=async()=>{go.disabled=true;try{
         await verify();if(!d.open)throw Error('Migration closed.');
         if(!company.value||password.value.length<12)throw Error('Choose a company and a password of at least 12 characters.');
-        if(!confirm('Register '+u.id+' centrally as '+role.value+'? Local records will remain unchanged.'))return;
+        const selected=Object.keys(permissions).filter(key=>permissions[key].checked);
+        const review=[u.id,company.selectedOptions[0].textContent,role.selectedOptions[0].textContent, 'Permissions: '+(selected.join(', ')||'None')];
+        if(!confirm('Register this central account?\n'+review.join('\n')+'\nLocal records will remain unchanged.'))return;
         const perms=Object.fromEntries(Object.entries(permissions).map(([k,v])=>[k,v.checked]));
         await centralRequest({action:'create_user',userId:A.normalizeId(u.id),fullName:u.fullName||u.id,password:password.value,role:role.value,organizationId:company.value,permissions:perms});
-        password.value='';known.add(A.normalizeId(u.id));localStorage.setItem('mk-central-linked:'+A.normalizeId(u.id),'1');status.textContent='Central account created. User must verify sign-in on their device.';company.disabled=role.disabled=password.disabled=true;go.textContent='Registered';await refreshCentralUsers();
+        password.value='';known.add(A.normalizeId(u.id));
+        status.textContent='Central account created. User must verify sign-in on their device.';
+        for(const field of [company,role,password,...Object.values(permissions)])field.disabled=true;
+        go.textContent='Registered';updateSummary();
+        try{localStorage.setItem('mk-central-linked:'+A.normalizeId(u.id),'1');}
+        catch{status.textContent+=' Local link could not be saved.';}
+        try{await refreshCentralUsers();}
+        catch{status.textContent+=' Reopen the user list to refresh it.';}
       }catch(e){status.textContent=e.message||'Registration failed.';}finally{password.value='';go.disabled=known.has(A.normalizeId(u.id));}};
     }
     if(!local.length)add('p','No local users found on this device.');
