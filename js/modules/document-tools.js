@@ -102,13 +102,12 @@ async function openForms() {
 function openExtract() {
   if(!canCopy())return;
   const v=modal('Extract pages to a new PDF');
-  const pages=field(v.body,'Pages to extract (all, odd, even, or 1, 3-5)','text','all');
-  const hint=document.createElement('p');hint.textContent='Rotations and annotations are included. Form values become fixed text in the copy.';v.body.appendChild(hint);
-  const preview=document.createElement('p');
-  preview.setAttribute('role','status');
-  v.body.append(preview);
+  const pages=field(v.body,'Pages to extract (all, 1, 3-5)','text','all');
+  const hint=document.createElement('p');hint.textContent='Type odd or even to select alternating pages. Rotations and annotations are included. Form values become fixed text in the copy.';v.body.appendChild(hint);
+  const preview=v.status;
   const save=button('Save selected pages',()=>run(v,async()=>{
     if(!canCopy())throw new Error('Document access changed.');
+    extractionIndices(pages.value,A.state.numPages);
     const outputName=name(' (selected pages)');
     const bytes=await extractPdf(PDFLib,await workingBytes(),pages.value);
     return A.saveBytesAs(bytes,outputName);
@@ -118,7 +117,7 @@ function openExtract() {
       const selected=extractionIndices(pages.value,A.state.numPages);
       preview.textContent=selected.length+' of '+A.state.numPages+' pages selected · '+selected.slice(0,10).map(i=>i+1).join(', ')+(selected.length>10?'…':'');
       save.disabled=false;
-    }catch(e){preview.textContent=e.message;save.disabled=true;}
+    }catch(e){preview.textContent=e.message;save.disabled=!pages.value.trim();}
   };
   pages.addEventListener('input',update);
   update();
