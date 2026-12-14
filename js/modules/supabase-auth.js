@@ -346,16 +346,16 @@
       if(u.disabled||u.role==='superadmin'){add('p','Disabled or Super Admin account — excluded from staff migration.',row);continue;}
       const company=add('select','',row);company.setAttribute('aria-label','Company for '+u.id);add('option','Select company',company).value='';
       for(const o of orgs.filter(o=>o.status==='active'))add('option',o.name,company).value=o.id;
-      const role=add('select','',row);role.setAttribute('aria-label','Central role');add('option','Staff',role).value='staff';
+      const role=add('select','',row);role.setAttribute('aria-label','Central role');add('option','Staff',role).value='staff';add('option','Company Administrator',role).value='org_admin';role.value='staff';
       const permissions={};for(const [key,value] of Object.entries(u.permissions||{})){if(typeof value!=='boolean')continue;const label=add('label','',row),check=add('input','',label);check.type='checkbox';check.checked=false;label.append(document.createTextNode(key+(value?' (previously enabled)':'')));permissions[key]=check;}
       const password=add('input','',row);password.type='password';password.autocomplete='new-password';password.placeholder='User-chosen central password';password.setAttribute('aria-label','New central password for '+u.id);
       const go=add('button','Register centrally',row),status=add('p','Local only',row);
       go.onclick=async()=>{go.disabled=true;try{
         await verify();if(!d.open)throw Error('Migration closed.');
         if(!company.value||password.value.length<12)throw Error('Choose a company and a password of at least 12 characters.');
-        if(!confirm('Register '+u.id+' centrally as staff? Local records will remain unchanged.'))return;
+        if(!confirm('Register '+u.id+' centrally as '+role.value+'? Local records will remain unchanged.'))return;
         const perms=Object.fromEntries(Object.entries(permissions).map(([k,v])=>[k,v.checked]));
-        await centralRequest({action:'create_user',userId:A.normalizeId(u.id),fullName:u.fullName||u.id,password:password.value,role:'staff',organizationId:company.value,permissions:perms});
+        await centralRequest({action:'create_user',userId:A.normalizeId(u.id),fullName:u.fullName||u.id,password:password.value,role:role.value,organizationId:company.value,permissions:perms});
         password.value='';known.add(A.normalizeId(u.id));localStorage.setItem('mk-central-linked:'+A.normalizeId(u.id),'1');status.textContent='Central account created. User must verify sign-in on their device.';company.disabled=role.disabled=password.disabled=true;go.textContent='Registered';await refreshCentralUsers();
       }catch(e){status.textContent=e.message||'Registration failed.';}finally{password.value='';go.disabled=known.has(A.normalizeId(u.id));}};
     }
