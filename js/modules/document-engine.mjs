@@ -130,9 +130,18 @@ export async function fillForm(lib, bytes, values, flatten=false) {
 
 // Copy selected pages in the requested order. Flatten forms first so copied
 // widgets do not become orphaned; the source document stays editable.
+export function extractionIndices(range,count) {
+  const mode=String(range??'').trim().toLowerCase();
+  if(!mode)throw Error('Enter pages or choose all.');
+  if(mode!=='odd'&&mode!=='even')return pageIndices(range,count);
+  const pages=pageIndices('all',count).filter(i=>i%2===(mode==='odd'?0:1));
+  if(!pages.length)throw Error('This PDF has no even pages.');
+  return pages;
+}
+
 export async function extractPdf(lib, bytes, range='all') {
   const source=await lib.PDFDocument.load(bytes);
-  const indices=pageIndices(range,source.getPageCount());
+  const indices=extractionIndices(range,source.getPageCount());
   if(source.getForm().getFields().length)source.getForm().flatten();
   const result=await lib.PDFDocument.create();
   for(const page of await result.copyPages(source,indices))result.addPage(page);

@@ -349,14 +349,23 @@
       add('label','Central role',row);const role=add('select','',row);role.style.width='100%';role.setAttribute('aria-label','Central role');add('option','Staff',role).value='staff';add('option','Company Administrator',role).value='org_admin';role.value='staff';
       add('p','Review permissions (select only those authorised for this account)',row);const permissionGrid=add('div','',row);Object.assign(permissionGrid.style,{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(190px,100%),1fr))',gap:'8px'});const permissions={};for(const [key,value] of Object.entries(u.permissions||{})){if(typeof value!=='boolean')continue;const label=add('label','',permissionGrid),check=add('input','',label);Object.assign(label.style,{display:'flex',alignItems:'center',gap:'8px',minWidth:'0'});check.type='checkbox';check.style.width='auto';check.style.flexShrink='0';check.checked=false;label.append(document.createTextNode(key+(value?' (previously enabled)':'')));permissions[key]=check;}
       add('label','Central password (minimum 12 characters)',row);const password=add('input','',row);password.style.width='100%';password.style.boxSizing='border-box';password.type='password';password.autocomplete='new-password';password.placeholder='User-chosen central password';password.setAttribute('aria-label','New central password for '+u.id);
-      const go=add('button','Register centrally',row),status=add('p','Local only',row);
+      const go=add('button','Register centrally',row),status=add('p','Local only',row);status.setAttribute('role','status');
       go.onclick=async()=>{go.disabled=true;try{
         await verify();if(!d.open)throw Error('Migration closed.');
         if(!company.value||password.value.length<12)throw Error('Choose a company and a password of at least 12 characters.');
-        if(!confirm('Register '+u.id+' centrally as '+role.value+'? Local records will remain unchanged.'))return;
+        const selected=Object.keys(permissions).filter(key=>permissions[key].checked);
+        const review=[u.id,company.selectedOptions[0].textContent,role.selectedOptions[0].textContent, 'Permissions: '+(selected.join(', ')||'None')];
+        if(!confirm('Register this central account?\n'+review.join('\n')+'\nLocal records will remain unchanged.'))return;
         const perms=Object.fromEntries(Object.entries(permissions).map(([k,v])=>[k,v.checked]));
         await centralRequest({action:'create_user',userId:A.normalizeId(u.id),fullName:u.fullName||u.id,password:password.value,role:role.value,organizationId:company.value,permissions:perms});
-        password.value='';known.add(A.normalizeId(u.id));localStorage.setItem('mk-central-linked:'+A.normalizeId(u.id),'1');status.textContent='Central account created. User must verify sign-in on their device.';company.disabled=role.disabled=password.disabled=true;go.textContent='Registered';await refreshCentralUsers();
+        password.value='';known.add(A.normalizeId(u.id));
+        status.textContent='Central account created. User must verify sign-in on their device.';
+        for(const field of [company,role,password,...Object.values(permissions)])field.disabled=true;
+        go.textContent='Registered';
+        try{localStorage.setItem('mk-central-linked:'+A.normalizeId(u.id),'1');}
+        catch{status.textContent+=' Local link could not be saved.';}
+        try{await refreshCentralUsers();}
+        catch{status.textContent+=' Reopen the user list to refresh it.';}
       }catch(e){status.textContent=e.message||'Registration failed.';}finally{password.value='';go.disabled=known.has(A.normalizeId(u.id));}};
     }
     if(!local.length)add('p','No local users found on this device.');

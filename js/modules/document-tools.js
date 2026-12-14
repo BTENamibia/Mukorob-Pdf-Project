@@ -1,4 +1,4 @@
-import {decoratePdf, imagesToPdf, formSchema, fillForm, exportWorkingPdf, extractPdf, combinePdfs} from './document-engine.mjs';
+import {extractionIndices, decoratePdf, imagesToPdf, formSchema, fillForm, exportWorkingPdf, extractPdf, combinePdfs} from './document-engine.mjs';
 const A=window.MukorobApp;
 window.MukorobPdfEngine={exportWorkingPdf};
 let busy=false;
@@ -102,14 +102,26 @@ async function openForms() {
 function openExtract() {
   if(!canCopy())return;
   const v=modal('Extract pages to a new PDF');
-  const pages=field(v.body,'Pages to extract (all, 1, 3-5)','text','all');
+  const pages=field(v.body,'Pages to extract (all, odd, even, or 1, 3-5)','text','all');
   const hint=document.createElement('p');hint.textContent='Rotations and annotations are included. Form values become fixed text in the copy.';v.body.appendChild(hint);
-  button('Save selected pages',()=>run(v,async()=>{
+  const preview=document.createElement('p');
+  preview.setAttribute('role','status');
+  v.body.append(preview);
+  const save=button('Save selected pages',()=>run(v,async()=>{
     if(!canCopy())throw new Error('Document access changed.');
     const outputName=name(' (selected pages)');
     const bytes=await extractPdf(PDFLib,await workingBytes(),pages.value);
     return A.saveBytesAs(bytes,outputName);
   }),v.body,'btnExtractCopy');
+  const update=()=>{
+    try{
+      const selected=extractionIndices(pages.value,A.state.numPages);
+      preview.textContent=selected.length+' of '+A.state.numPages+' pages selected · '+selected.slice(0,10).map(i=>i+1).join(', ')+(selected.length>10?'…':'');
+      save.disabled=false;
+    }catch(e){preview.textContent=e.message;save.disabled=true;}
+  };
+  pages.addEventListener('input',update);
+  update();
 }
 function openCombine() {
   if(!A.requirePermission('edit')||!A.requirePermission('download'))return;

@@ -56,3 +56,11 @@ assert.equal((await lib.PDFDocument.load(filled)).getForm().getFields().length,4
 const combined=await lib.PDFDocument.load(await combinePdfs(lib,[filled,filled]));assert.equal(combined.getPageCount(),4);assert.equal(combined.getForm().getFields().length,0);
 await assert.rejects(()=>combinePdfs(lib,[filled]));await assert.rejects(()=>extractPdf(lib,filled,'3'));
 console.log('Combine/extract: page order, rotations, forms, input validation and unchanged source PASS');
+for(const [mode,width] of [['odd',600],[' EVEN ',800]]){
+  const copy=await lib.PDFDocument.load(await extractPdf(lib,filled,mode));
+  assert.equal(copy.getPageCount(),1);
+  assert.equal(copy.getPage(0).getWidth(),width);
+  const single=await copy.save();
+  await assert.rejects(()=>extractPdf(lib,single,'even'),/no even pages/);
+}
+await assert.rejects(()=>extractPdf(lib,filled,' '),/Enter pages/);
