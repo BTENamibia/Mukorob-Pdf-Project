@@ -1,0 +1,50 @@
+/* Workspace, Share and support use the reader theme. */
+.mk-signing-dialog:is(.mk-workspace-admin,.mk-cloud-dialog,.mk-support) {
+  box-sizing:border-box; margin:auto; padding:clamp(16px,4vw,28px);
+  width:min(680px,94vw); max-height:90dvh; overflow:auto; overflow-wrap:anywhere;
+  background:var(--surface); color:var(--text); border:1px solid var(--border);
+  border-radius:18px; line-height:1.48; box-shadow:0 24px 80px #03122b55;
+}
+:is(.mk-workspace-admin,.mk-cloud-dialog,.mk-support) :is(button,textarea,select,input:not([type=checkbox])) {
+  font:inherit; font-size:.92rem; border-radius:9px; border:1px solid var(--border);
+  padding:10px 13px; min-height:42px; color:var(--text); background:var(--surface-2);
+  max-width:100%; box-sizing:border-box;
+}
+:is(.mk-workspace-admin,.mk-cloud-dialog,.mk-support) button {
+  cursor:pointer; font-weight:600; margin:3px 2px; white-space:normal; overflow-wrap:anywhere;
+}
+:is(.mk-workspace-admin,.mk-cloud-dialog,.mk-support) button:hover {border-color:var(--accent)}
+:is(.mk-workspace-admin,.mk-cloud-dialog,.mk-support) button:focus-visible,
+:is(.mk-workspace-admin,.mk-cloud-dialog,.mk-support) summary:focus-visible {outline:3px solid var(--accent);outline-offset:2px}
+.mk-support nav button[aria-pressed=true],.mk-support section button,.mk-cloud-dialog button.mk-cloud-save {
+  color:white; background:#0759b5; border-color:#0759b5;
+}
+:is(.mk-workspace-admin,.mk-cloud-dialog,.mk-support) :is(input[type=text],input[type=search],select,textarea) {width:100%;margin:6px 0}
+:is(.mk-support,.mk-workspace-admin) h3 {font-size:1.4rem;margin:14px 0 6px}
+:is(.mk-support,.mk-workspace-admin) h4 {margin:16px 0 4px}
+:is(.mk-support,.mk-workspace-admin,.mk-review-panel) p {color:var(--text-dim);margin:6px 0 12px}
+.mk-support header,.mk-support nav,.mk-workspace-admin label {display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.mk-support header {justify-content:space-between;padding-bottom:12px;border-bottom:2px solid var(--brand-gold)}
+.mk-support nav {margin:14px 0;gap:3px}
+.mk-support nav button {flex:1 1 auto}
+.mk-support details {border-bottom:1px solid var(--border);padding:13px 0}
+.mk-support summary {font-weight:600;cursor:pointer}
+.mk-support label {display:block;margin:10px 0}
+.mk-workspace-admin label {min-height:42px;cursor:pointer}
+.mk-workspace-admin input[type=checkbox] {width:18px;height:18px;flex:none}
+.mk-cloud-list {grid-template-columns:minmax(0,1fr);margin-top:14px}
+.mk-cloud-row {flex-wrap:wrap;gap:8px;min-width:0}
+.mk-cloud-row > :is(span,strong,div,p) {min-width:0;overflow-wrap:anywhere;max-width:100%}
+.mk-cloud-row > span:first-child,.mk-workspace-doc > div:first-child {flex:1 1 190px}
+.mk-cloud-row > button {flex-shrink:1}
+.mk-review-panel {flex:1 0 100%;border-top:1px solid var(--border);padding-top:14px}
+.mk-review-state,.mk-event small,.mk-workspace-doc small {display:block;color:var(--text-dim);font-size:.85rem}
+.mk-review-panel textarea {resize:vertical;min-height:72px}
+.mk-event {margin:14px 0;padding-left:12px;border-left:3px solid var(--brand-gold)}
+.mk-event p {white-space:pre-wrap}
+@media(max-width:520px){
+  .mk-cloud-row > :is(span:first-child,strong),.mk-workspace-doc > div:first-child {flex-basis:100%}
+  .mk-cloud-row button {flex:1 1 auto}
+  .mk-support header strong {max-width:65%}
+  .mk-support nav button {padding:9px 6px;font-size:.83rem}
+}

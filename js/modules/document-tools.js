@@ -1,4 +1,4 @@
-import {extractionIndices, decoratePdf, imagesToPdf, formSchema, fillForm, exportWorkingPdf, extractPdf, combinePdfs} from './document-engine.mjs';
+import {pageLabel, extractionIndices, decoratePdf, imagesToPdf, formSchema, fillForm, exportWorkingPdf, extractPdf, combinePdfs} from './document-engine.mjs';
 const A=window.MukorobApp;
 window.MukorobPdfEngine={exportWorkingPdf};
 let busy=false;
@@ -50,10 +50,25 @@ function openDecoration() {
   const pages=field(v.body,'Pages (all, 1, 3-5)','text','all');
   const numbers=field(v.body,'Add page numbers','checkbox',true);
   const start=field(v.body,'Starting number','number','1');start.min='1';
+  const settings=document.createElement('details');v.body.append(settings);
+  const summary=document.createElement('summary');summary.textContent='Bates numbering & placement';settings.append(summary);
+  const prefix=field(settings,'Prefix (optional)');prefix.maxLength=24;prefix.placeholder='BTE-';
+  const digits=field(settings,'Minimum digits','number','1');digits.min='1';digits.max='12';
+  const position=document.createElement('select');position.setAttribute('aria-label','Page number position');
+  for(const side of ['centre','left','right'])position.add(new Option('Bottom '+side,side));
+  settings.append(position);
+  const sample=document.createElement('p');settings.append(sample);
+  const preview=()=>{
+    settings.hidden=start.parentElement.hidden=!numbers.checked;
+    try{sample.textContent='First label · '+pageLabel(Number(start.value),prefix.value,Number(digits.value));}
+    catch(e){sample.textContent=e.message;}
+  };
+  for(const el of [prefix,digits,start,numbers])el.addEventListener('input',preview);
+  preview();
   button('Save PDF copy',()=>run(v,async()=>{
     if(!canCopy())throw new Error('Document access changed.');
     const outputName=name(' (watermarked)');
-    const bytes=await decoratePdf(PDFLib,await workingBytes(),{watermark:watermark.value,pages:pages.value,numbering:numbers.checked,start:Number(start.value)});
+    const bytes=await decoratePdf(PDFLib,await workingBytes(),{watermark:watermark.value,pages:pages.value,numbering:numbers.checked,start:numbers.checked?Number(start.value):1,prefix:prefix.value,digits:Number(digits.value),position:position.value});
     const saved=await A.saveBytesAs(bytes,outputName);if(saved)await A.writeAudit('decorate-pdf');return saved;
   }),v.body,'btnSaveDecorated');
 }

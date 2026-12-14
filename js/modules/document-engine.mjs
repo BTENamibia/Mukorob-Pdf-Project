@@ -63,23 +63,37 @@ export async function exportWorkingPdf(lib, bytes, rotations, annotations) {
   return doc.save();
 }
 
-export async function decoratePdf(lib, bytes, {pages='all', watermark='', numbering=false, start=1}={}) {
+export function pageLabel(value,prefix='',digits=1) {
+  if(!Number.isSafeInteger(value)||value<1)throw Error('Choose a positive whole page number.');
+  if(!Number.isInteger(digits)||digits<1||digits>12)throw Error('Use 1 to 12 digits.');
+  if(prefix.length>24||/[\r\n]/.test(prefix))throw Error('Use a short, single-line prefix.');
+  return prefix+String(value).padStart(digits,'0');
+}
+
+export async function decoratePdf(lib, bytes, {pages='all', watermark='', numbering=false, start=1, prefix='', digits=1, position='centre'}={}) {
   if (!watermark.trim() && !numbering) throw new Error('Enter a watermark or enable page numbers.');
   if (!Number.isInteger(start) || start < 1) throw new Error('Starting number must be a positive integer.');
   const doc = await lib.PDFDocument.load(bytes), font = await doc.embedFont(lib.StandardFonts.Helvetica);
   const indices = pageIndices(pages, doc.getPageCount());
   indices.forEach((index, sequence) => {
-    const page = doc.getPage(index), {width,height} = page.getSize(), rotation = page.getRotation().angle;
+    const page = doc.getPage(index), {x:left,y:bottom,width,height} = page.getCropBox(), rotation = page.getRotation().angle;
+    const point=(x,y)=>{
+      const p=visiblePoint(x,y,width,height,rotation);
+      return {x:left+p.x,y:bottom+p.y};
+    };
     const swapped = Math.abs(rotation % 180) === 90, W = swapped ? height : width, H = swapped ? width : height;
     if (watermark.trim()) {
       const text = watermark.trim();
       const size = Math.min(48, W * .75 / font.widthOfTextAtSize(text, 1));
-      const p = visiblePoint((W-font.widthOfTextAtSize(text,size))/2, H/2, width,height,rotation);
+      const p = point((W-font.widthOfTextAtSize(text,size))/2,H/2);
       page.drawText(text, {...p,font,size,rotate:lib.degrees(rotation),opacity:.22,color:lib.rgb(.04,.31,.54)});
     }
     if (numbering) {
-      const text = String(start + sequence), size=11;
-      const p = visiblePoint((W-font.widthOfTextAtSize(text,size))/2, H-24, width,height,rotation);
+      const text = pageLabel(start+sequence,prefix,digits), size=11;
+      const length=font.widthOfTextAtSize(text,size);
+      if(W<length+48||H<48)throw Error('The page label does not fit on page '+(index+1)+'. Try a shorter prefix.');
+      const x=position==='left'?24:position==='right'?W-length-24:(W-length)/2;
+      const p=point(x,H-24);
       page.drawText(text,{...p,font,size,rotate:lib.degrees(rotation),color:lib.rgb(.04,.1,.2)});
     }
   });

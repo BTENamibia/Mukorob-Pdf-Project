@@ -17,7 +17,9 @@ async function cloud(mode='cloud'){
  save.disabled=true;
  close.onclick=()=>{if(!busy)d.close();};
  d.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
- d.onclose=()=>{d.remove();if(activeDialog===d)activeDialog=null;};
+ const closeOnChange=()=>{if(A.state.auth.user?.authUserId!==uid)d.close();};
+ window.addEventListener('mukorob:auth-changed',closeOnChange);
+ d.onclose=()=>{window.removeEventListener('mukorob:auth-changed',closeOnChange);d.remove();if(activeDialog===d)activeDialog=null;};
  activeDialog=d;document.body.append(d);d.showModal();
  try{
  if(!c||A.state.auth.user?.authProvider!=='supabase')throw Error('Central account not connected. Sign in with your existing credentials; do not activate again.');
@@ -51,8 +53,11 @@ async function cloud(mode='cloud'){
  cancel.onclick=()=>{if(!sending)modal.close();};modal.addEventListener('cancel',e=>{if(sending)e.preventDefault();});modal.onclose=()=>modal.remove();document.body.append(modal);modal.showModal();
  };
  const shareMenu=add('button','Mukorob Share');d.insertBefore(shareMenu,list);
- const shares=async()=>{const result=await withTimeout(c.from('mk_cloud_shares').select('*').order('created_at',{ascending:false}).limit(100));if(result.error)throw result.error;if(!d.open||A.state.auth.user?.authUserId!==uid)throw Error('Account changed.');
- const inboxIds=result.data.filter(r=>r.recipient_id===uid).map(r=>r.id);
+ const shares=async(page=0)=>{
+ const request=c.from('mk_cloud_shares').select('*').order('created_at',{ascending:false}).order('id');
+ const result=await withTimeout(page?request.range(page*40,page*40+40):request.limit(41));if(result.error)throw result.error;if(!d.open||A.state.auth.user?.authUserId!==uid)throw Error('Account changed.');
+ const messages=result.data.slice(0,40);
+ const inboxIds=messages.filter(r=>r.recipient_id===uid).map(r=>r.id);
  let readIds;
  try{
    const receipts=inboxIds.length
@@ -64,29 +69,198 @@ async function cloud(mode='cloud'){
  if(!d.open||A.state.auth.user?.authUserId!==uid)throw Error('Account changed.');
  list.replaceChildren();
  if(!readIds)add('p','Read status unavailable. Reopen Share to retry.',list).setAttribute('role','status');
- for(const direction of ['Inbox','Sent']){add('h3',direction,list);for(const r of result.data.filter(r=>direction==='Inbox'?r.recipient_id===uid:r.sender_id===uid)){const row=add('div','',list);row.className='mk-cloud-row';const valid=!r.revoked&&Date.parse(r.expires_at)>Date.now();add('strong',r.subject||r.name,row);if(r.message)add('p',r.message,row);add('span',r.name+' · '+(r.revoked?'Revoked':valid?'Expires '+new Date(r.expires_at).toLocaleString():'Expired'),row);
+ for(const direction of ['Inbox','Sent']){
+   const group=messages.filter(r=>direction==='Inbox'?r.recipient_id===uid:r.sender_id===uid);
+   add('h3',direction,list);
+   if(!group.length)add('p','No messages on this page.',list);
+   for(const r of group){const row=add('div','',list);row.className='mk-cloud-row';const valid=!r.revoked&&Date.parse(r.expires_at)>Date.now();add('strong',r.subject||r.name,row);if(r.message)add('p',r.message,row);add('span',r.name+' · '+(r.revoked?'Revoked':valid?'Expires '+new Date(r.expires_at).toLocaleString():'Expired'),row);
  if(direction==='Inbox'&&readIds?.has(r.id))add('span','Read',row);
  else if(direction==='Inbox'&&valid&&readIds){const read=add('button','Mark as read',row);read.onclick=()=>run(async()=>{const result=await c.from('mk_share_reads').insert({share_id:r.id});if(result.error&&result.error.code!=='23505')throw result.error;read.disabled=true;read.textContent='Read';await pollShare();});}
  if(direction==='Inbox'&&valid){const b=add('button','Open shared PDF',row);b.onclick=()=>run(async()=>{if(!A.requirePermission('open'))return;const result=await withTimeout(store.download(r.source_path),60000);if(result.error)throw result.error;if(A.state.auth.user?.authUserId!==uid)throw Error('Account changed.');await A.openFile(new File([result.data],r.name,{type:'application/pdf'}));d.close();});}
- if(direction==='Sent'&&valid){const b=add('button','Revoke',row);b.onclick=()=>run(async()=>{if(!confirm('Revoke future access? Previously downloaded copies cannot be recalled.'))return;const result=await c.from('mk_cloud_shares').update({revoked:true}).eq('id',r.id).select('id').single();if(result.error)throw result.error;await shares();});}
- }}const back=add('button','Share a saved Cloud PDF',list);back.onclick=()=>run(refresh);search.oninput();};
+ if(direction==='Sent'&&valid){const b=add('button','Revoke',row);b.onclick=()=>run(async()=>{if(!confirm('Revoke future access? Previously downloaded copies cannot be recalled.'))return;const result=await c.from('mk_cloud_shares').update({revoked:true}).eq('id',r.id).select('id').single();if(result.error)throw result.error;await shares(page);});}
+ }}
+ if(page)add('button','Newer messages',list).onclick=()=>run(()=>shares(page-1));
+ if(messages.length<result.data.length)add('button','Older messages',list).onclick=()=>run(()=>shares(page+1));
+ const back=add('button','Share a saved Cloud PDF',list);back.onclick=()=>run(refresh);search.oninput();};
  shareMenu.onclick=()=>run(shares);
  const workspace=add('button','Company workspaces');d.insertBefore(workspace,list);
  const companies=async()=>{const result=await withTimeout(c.from('organization_members').select('organization_id,permissions,organizations(name,status)').eq('user_id',uid).eq('active',true));if(result.error)throw result.error;if(!d.open||A.state.auth.user?.authUserId!==uid)throw Error('Account changed.');return result.data.filter(m=>m.permissions?.workspace_read===true&&m.organizations?.status==='active');};
- const showCompany=async(m)=>{const result=await withTimeout(c.from('mk_workspace_documents').select('id,name,source_path,created_at').eq('organization_id',m.organization_id).order('created_at',{ascending:false}).limit(100));if(result.error)throw result.error;if(!d.open||A.state.auth.user?.authUserId!==uid)throw Error('Account changed.');list.replaceChildren();add('h3',m.organizations.name+' — Company workspace',list);if(!result.data.length)add('p','No company documents.',list);for(const r of result.data){const row=add('div','',list);row.className='mk-cloud-row';add('span',r.name,row);const b=add('button','Open',row);b.onclick=()=>run(async()=>{if(!A.requirePermission('open'))return;
- const allowed=(await companies()).some(current=>current.organization_id===m.organization_id);
- if(!allowed){list.replaceChildren();throw Error('Workspace access changed. Reopen Company workspaces.');}
- const result=await withTimeout(store.download(r.source_path),60000);
- if(result.error)throw result.error;
- if(A.state.auth.user?.authUserId!==uid)throw Error('Account changed.');
- await A.openFile(new File([result.data],r.name,{type:'application/pdf'}));d.close();});}const back=add('button','Company workspaces',list);back.onclick=()=>run(showCompanies);search.oninput();};
+ const checkAccount=()=>{
+   const user=A.state.auth.user;
+   if(!d.open||user?.authUserId!==uid||user.authProvider!=='supabase')throw Error('Account changed. Reopen Cloud.');
+ };
+ const query=async request=>{
+   const {data,error}=await withTimeout(request);
+   checkAccount();
+   if(error)throw error;
+   return data;
+ };
+ const membership=async(m,folder)=>{
+   const current=(await companies()).find(item=>item.organization_id===m.organization_id);
+   if(!current||(folder&&!current.permissions.workspace_departments?.includes(folder))){
+     list.replaceChildren();
+     throw Error('Workspace access changed. Reopen Company workspaces.');
+   }
+   return current;
+ };
+ // Support the original company workspace while the new schema is staged.
+ let hasReviewSchema;
+ async function supportsReviews(){
+   if(hasReviewSchema===undefined){
+     const result=await withTimeout(c.from('mk_workspace_documents').select('department_id').limit(0));
+     checkAccount();
+     if(result.error&&!['42703','PGRST204'].includes(result.error.code))throw result.error;
+     hasReviewSchema=!result.error;
+   }
+   return hasReviewSchema;
+ }
+ const folders=async m=>{
+   const ids=m.permissions.workspace_departments;
+   if(!Array.isArray(ids)||!ids.length)return [];
+   const rows=await query(c.from('mk_workspace_departments').select('id,name').eq('organization_id',m.organization_id).order('name'));
+   return rows.filter(item=>ids.includes(item.id));
+ };
+ const labels={requested:'Awaiting review',returned:'Returned',approved:'Approved'};
+ const history=async(m,doc,container,before=null)=>{
+   const current=await membership(m,doc.department_id);
+   let request=c.from('mk_workspace_reviews').select('revision,actor_label,action,note,created_at').eq('document_id',doc.id);
+   if(before)request=request.lt('revision',before);
+   const events=await query(request.order('revision',{ascending:false}).limit(11));
+   container.replaceChildren();
+   if(!before){
+     const last=events[0], action=last?.action;
+     add('strong',labels[action]||'No review requested',container);
+     const mine=doc.owner_id===uid;
+     const choices=mine&&current.permissions.workspace_publish===true&&(!last||action==='returned')
+       ? [['requested','Request approval']]
+       : !mine&&action==='requested'&&current.permissions.workspace_approve===true
+         ? [['approved','Approve'],['returned','Return for changes']] : [];
+     if(choices.length){
+       const input=add('textarea','',container);
+       input.maxLength=500;
+       input.setAttribute('aria-label','Review note');
+       input.placeholder='Note visible to readers of this document';
+       const message=add('p','',container);
+       message.setAttribute('role','status');
+       for(const [value,title] of choices){
+         add('button',title,container).onclick=()=>run(async()=>{
+           const note=input.value.trim();
+           if(value==='returned'&&!note){message.textContent='Give a reason for returning the document.';input.focus();return;}
+           if(!confirm(title+' — '+doc.name+'? This action and note will remain in the review history.'))return;
+           await membership(m,doc.department_id);
+           try{
+             await query(c.from('mk_workspace_reviews').insert({
+               document_id:doc.id,revision:(last?.revision||0)+1,action:value,note
+             }));
+           }catch(e){
+             message.textContent='Could not confirm this action. Reopen the history before trying again.';
+             throw e;
+           }
+           doc.mk_workspace_reviews=[{action:value}];
+           container.closest('.mk-cloud-row').querySelector('.mk-review-state').textContent=labels[value];
+           container.replaceChildren();
+           add('p','Review recorded. Reopen history to refresh.',container);
+           await history(m,doc,container);
+         });
+       }
+     }
+     add('h4','Review history',container);
+   }
+   for(const event of events.slice(0,10)){
+     const item=add('div','',container);
+     item.className='mk-event';
+     add('strong',labels[event.action]+' · '+event.actor_label,item);
+     add('small',new Date(event.created_at).toLocaleString(),item);
+     if(event.note)add('p',event.note,item);
+   }
+   if(events.length>10){
+     const older=add('div','',container);
+     add('button','Earlier reviews',older).onclick=()=>run(()=>history(m,doc,older,events[9].revision));
+   }else add('small','Published '+new Date(doc.created_at).toLocaleString(),container);
+ };
+ async function showCompany(m,filter='all',page=0){
+   const options=await folders(m);
+   const extended=await supportsReviews();
+   const publication='id,name,owner_id,source_path,created_at'+(extended?',department_id,mk_workspace_reviews(action,revision)':'');
+   let request=c.from('mk_workspace_documents').select(publication).eq('organization_id',m.organization_id);
+   if(filter==='company'&&extended)request=request.is('department_id',null);
+   else if(filter!=='all'&&extended)request=request.eq('department_id',filter);
+   request=request.order('created_at',{ascending:false}).order('id');
+   if(extended)request=request.order('revision',{referencedTable:'mk_workspace_reviews',ascending:false})
+     .limit(1,{referencedTable:'mk_workspace_reviews'});
+   const rows=await query(page?request.range(page*25,page*25+25):request.limit(26));
+   list.replaceChildren();
+   add('h3',m.organizations.name+' — Company workspace',list);
+   const select=add('select','',list);
+   select.setAttribute('aria-label','Department folder');select.hidden=!extended;
+   add('option','All accessible folders',select).value='all';
+   add('option','Company-wide',select).value='company';
+   for(const folder of options)add('option','Department · '+folder.name,select).value=folder.id;
+   select.value=filter;
+   select.onchange=()=>{const next=select.value;select.value=filter;run(()=>showCompany(m,next));};
+   if(!rows.length)add('p','No company documents in this folder.',list);
+   for(const doc of rows.slice(0,25)){
+     const row=add('div','',list);row.className='mk-cloud-row mk-workspace-doc';
+     const heading=add('div','',row);
+     add('strong',doc.name,heading);
+     add('small',doc.department_id?options.find(f=>f.id===doc.department_id)?.name||'Department':'Company-wide',heading);
+     if(extended)add('span',labels[doc.mk_workspace_reviews?.[0]?.action]||'No review requested',heading).className='mk-review-state';
+     add('button','Open',row).onclick=()=>run(async()=>{
+       if(!A.requirePermission('open'))return;
+       await membership(m,doc.department_id);
+       const data=await withTimeout(store.download(doc.source_path),60000);
+       if(data.error)throw data.error;
+       checkAccount();
+       await A.openFile(new File([data.data],doc.name,{type:'application/pdf'}));d.close();
+     });
+     if(!extended)continue;
+     const toggle=add('button','Review & history',row);
+     const panel=add('div','',row);panel.className='mk-review-panel';panel.hidden=true;
+     toggle.setAttribute('aria-expanded','false');
+     toggle.onclick=()=>run(async()=>{
+       if(panel.hidden)await history(m,doc,panel);
+       else panel.replaceChildren();
+       panel.hidden=!panel.hidden;
+       toggle.setAttribute('aria-expanded',String(!panel.hidden));
+     });
+   }
+   if(page)add('button','Previous documents',list).onclick=()=>run(()=>showCompany(m,filter,page-1));
+   if(rows.length>25)add('button','Next documents',list).onclick=()=>run(()=>showCompany(m,filter,page+1));
+   add('button','Company workspaces',list).onclick=()=>run(showCompanies);
+   search.oninput();
+ }
+ async function choosePublication(name,path){
+   if(!A.requirePermission('download'))return;
+   const memberships=(await companies()).filter(m=>m.permissions.workspace_publish===true);
+   if(!memberships.length)throw Error('No authorised publishing workspace.');
+   list.replaceChildren();
+   add('h3','Publish '+name,list);
+   add('p','Choose who may read this snapshot. Readers can retain copies. Other publications and Share links keep their existing access.',list);
+   const back=add('button','Back to snapshots',list);back.onclick=()=>run(refresh);
+   for(const m of memberships){
+     const options=await folders(m);
+     add('strong',m.organizations.name,list);
+     for(const folder of [{id:null,name:'Company-wide'},...options]){
+       const scope=folder.id?'Department · '+folder.name:folder.name;
+       add('button',scope,list).onclick=()=>run(async()=>{
+         const current=await membership(m,folder.id);
+         if(current.permissions.workspace_publish!==true||!A.requirePermission('download'))throw Error('Publishing permission required.');
+         if(!confirm('Publish '+name+' to '+m.organizations.name+' — '+scope+'?'))return;
+         await query(c.from('mk_workspace_documents').insert({organization_id:m.organization_id,name,source_path:path,...(folder.id?{department_id:folder.id}:{})}));
+         status.textContent='Published to '+scope+'.';
+         list.replaceChildren();
+         await showCompany(current,folder.id||'company');
+       });
+     }
+   }
+ }
  const showCompanies=async()=>{const memberships=await companies();list.replaceChildren();add('h3','Company workspaces',list);if(!memberships.length)add('p','No authorised company workspaces. Contact your administrator.',list);for(const m of memberships){const b=add('button',m.organizations.name,list);b.onclick=()=>run(()=>showCompany(m));}const back=add('button','Personal PDF snapshots',list);back.onclick=()=>run(refresh);};
  workspace.onclick=()=>run(showCompanies);
  async function refresh(){
   const {data,error}=await withTimeout(store.list(uid,{limit:50,offset,sortBy:{column:'created_at',order:'desc'}}));if(error)throw error;
   if(!d.open||A.state.auth.user?.authUserId!==uid)throw Error('Account changed. Reopen Cloud.');
   list.replaceChildren();if(!data.length)add('p','No cloud PDFs on this page.',list);
-  for(const f of data){if(!f.id||!f.name.endsWith('.pdf')||/^[0-9a-f-]{36}--editable\.pdf$/.test(f.name))continue;const row=add('div','',list);row.className='mk-cloud-row';const name=f.name.replace(/^[0-9a-f-]{36}--/,'');add('span',name+' ',row);const publish=add('button','Publish to company',row);publish.onclick=()=>run(async()=>{if(!A.requirePermission('download'))return;const memberships=(await companies()).filter(m=>m.permissions?.workspace_publish===true);if(!memberships.length)throw Error('No authorised publishing workspace.');const picker=document.createElement('dialog');picker.className='mk-signing-dialog';add('h3','Publish '+name+' to company',picker);for(const m of memberships){const choice=add('button',m.organizations.name,picker);choice.onclick=()=>{picker.close();run(async()=>{if(!confirm('Publish this PDF to '+m.organizations.name+'? Authorised company members can retain copies.'))return;const result=await c.from('mk_workspace_documents').insert({organization_id:m.organization_id,name,source_path:uid+'/'+f.name});if(result.error)throw result.error;status.textContent='Published to company workspace.';await showCompany(m);});};}const cancel=add('button','Cancel',picker);cancel.onclick=()=>picker.close();picker.onclose=()=>picker.remove();document.body.append(picker);picker.showModal();});const share=add('button','Share',row);share.onclick=()=>compose(name,uid+'/'+f.name);const b=add('button','Open',row);b.onclick=()=>run(async()=>{if(!A.requirePermission('open'))return;const {data,error}=await withTimeout(store.download(uid+'/'+f.name),60000);if(error)throw error;const session=await withTimeout(c.auth.getUser());if(session.error||session.data.user?.id!==uid||A.state.auth.user?.authProvider!=='supabase')throw Error('Account changed.');await A.openFile(new File([data],name,{type:'application/pdf'}));d.close();});}
+  for(const f of data){if(!f.id||!f.name.endsWith('.pdf')||/^[0-9a-f-]{36}--editable\.pdf$/.test(f.name))continue;const row=add('div','',list);row.className='mk-cloud-row';const name=f.name.replace(/^[0-9a-f-]{36}--/,'');add('span',name+' ',row);const publish=add('button','Publish to company',row);publish.onclick=()=>run(()=>choosePublication(name,uid+'/'+f.name));const share=add('button','Share',row);share.onclick=()=>compose(name,uid+'/'+f.name);const b=add('button','Open',row);b.onclick=()=>run(async()=>{if(!A.requirePermission('open'))return;const {data,error}=await withTimeout(store.download(uid+'/'+f.name),60000);if(error)throw error;const session=await withTimeout(c.auth.getUser());if(session.error||session.data.user?.id!==uid||A.state.auth.user?.authProvider!=='supabase')throw Error('Account changed.');await A.openFile(new File([data],name,{type:'application/pdf'}));d.close();});}
   search.oninput();
   const prev=add('button','Previous',list),next=add('button','Next',list);prev.disabled=offset===0;next.disabled=data.length<50;prev.onclick=()=>run(async()=>{offset=Math.max(0,offset-50);await refresh();});next.onclick=()=>run(async()=>{offset+=50;await refresh();});
  }

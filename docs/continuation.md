@@ -15,3 +15,22 @@ Run npm ci, npm test and npm run test:browser with Chromium installed. The conti
 ## Remaining work to verify
 
 Track department folders, enterprise permissions, audit history, approvals, support centre, UI 2.0, advanced editing, download and registration centre, and integrated deployment QA separately. Account counts alone cannot establish migration completion. Record missing requirements from the original project when available.
+
+## Department and approval rollout
+
+The workspace review migration is additive. Run npm ci and npm test first. The policy suite uses a disposable PostgreSQL engine with simulated identity, membership and storage contracts. The app uses the original company workspace when the department column is absent. No permission or folder is assigned automatically.
+
+Apply supabase/migrations/20261214230000_workspace_review.sql as a single transaction on a compatible Supabase environment. Confirm the existing workspace read, publish and storage policies match the foundation and that the two new tables have RLS enabled. Do not run a second copy if already applied. The REST schema cache must include the review relationship before enabling the feature. Keep the old application available during verification.
+
+1. In Admin → Users & permissions, use Workspace permissions for an active member. Create a folder, select it, enable read access and save. Give publish and review rights to separate test users. Check a third reader outside the folder and a user from another company.
+2. Upload a fresh, synthetic snapshot to personal Cloud. Publish to company → Department. Confirm no existing company-wide publication, personal share, or saved download of this file. Folder restrictions apply to that publication only. An independent Share grant or existing company publication still allows access to the same source PDF.
+3. Check folder listings, the document endpoint, storage download and review history for each identity. Remove a folder grant and verify access stops on the next request. Repeat with an inactive profile and company. The owner retains the original personal copy.
+4. Use Review & history to request approval. The publisher cannot approve their own publication. A reviewer can approve or return with a reason. The publisher can request review again after a return. A changed PDF requires publishing a new snapshot. Decisions record the central staff ID, timestamp and note for authorised readers. This is an audit of review actions, not a digital signature or a gate on reading the PDF.
+5. For a client rollback, restore the previous app build. Preserve the database restrictions and review rows. Older clients can only publish company-wide, so suspend departmental publishing during rollback.
+
+## Support and document tools
+
+- Support Centre is available from PDF tools and the sign-in screen. Use Install for browser installation instructions. Native packages are separate testing artifacts.
+- Staff can download a request containing their name, preferred ID and company. A Central Super Admin can import the request into an empty form after verifying identity. Company, password and permissions require manual entry. No email, ticket or access grant is generated.
+- Download diagnostics exports only version, app name, online flag, offline worker status and installation state. Treat staff requests as private.
+- In Watermarks & page numbers, expand Bates numbering & placement. Verify the prefix, minimum width and starting number on the selected pages. Use a new output filename and inspect the copy before distribution.

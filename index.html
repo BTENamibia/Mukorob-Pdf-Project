@@ -14,6 +14,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Mukorob PDF">
 <link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/workspace.css">
 </head>
 <body>
 
@@ -140,6 +141,7 @@
     <div class="menu-title">PDF tools</div>
     <button id="toolPrint">🖨 <span>Print PDF</span></button>
     <button id="toolESignature">✒ <span>E-signature</span></button>
+    <button id="toolSupport">? <span>Support Centre &amp; installation</span></button>
     <button id="toolCloud">☁ Mukorob Cloud</button><button id="toolActivateCentral">Activate Central Super Admin</button><button id="toolSigningLibrary">▤ <span>My Signing Library (signatures, initials &amp; stamps)</span></button><button id="toolPasteAnnotation">▣ <span>Paste annotation</span></button><button id="toolInsertText">T <span>Insert text</span></button><button id="toolCompanyStamp">▣ <span>My company stamp</span></button>
     <button id="toolUploadStamp">⇧ <span>Upload / change my stamp</span></button>
     <button id="toolPageOrganizer">▦ <span>Page organiser</span></button><button id="toolRotateLeft" title="Rotate page anticlockwise 90°" aria-label="Rotate page anticlockwise 90 degrees">↺ <span>Rotate anticlockwise</span></button>
@@ -209,6 +211,7 @@
       <label>Password<input id="loginPassword" type="password" autocomplete="current-password"></label>
       <button class="primary-btn auth-submit" id="btnLogin">Sign in</button>
       <button class="text-btn auth-link" id="btnForgotPassword">Forgot password?</button>
+      <button class="text-btn auth-link" id="loginSupport">Registration &amp; installation help</button>
       <p class="error" id="loginError" hidden>Invalid user ID or password.</p>
     </div>
     <div id="forgotView" hidden>
