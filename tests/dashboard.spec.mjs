@@ -5,8 +5,8 @@ async function start(page,restore=false){
   await page.addInitScript(restore=>{
     const user={id:'internal-id'};
     const owner={...user,user_id:'owner.01',full_name:'Avery Example',role:'superadmin',active:true};
-    const member={user_id:user.id,organization_id:'office',organizations:{name:'Demo & Co',status:'active'},permissions:{}};
-    const people=[owner,{id:'other',user_id:'demo.02',full_name:'Casey <Test>',role:'org_admin',active:false}];
+    const member={active:true,id:'member-1',user_id:user.id,organization_id:'office',organizations:{name:'Demo & Co',status:'active'},permissions:{}};
+    const people=[owner,{id:'other',user_id:'demo.02',full_name:'Casey <Test>',updated_at:'v1',role:'org_admin',active:false}];
     window.addTestUsers=()=>{
       for(let i=0;i<100;i++)people.push({id:'person'+i,user_id:'test'+i,role:'staff',active:true});
     };
@@ -36,6 +36,7 @@ async function start(page,restore=false){
             if(window.offlineDirectory)return {error:{message:'Unavailable'}};
             return {data:people.slice(start,end+1)};
           }
+          if(table==='organizations')return {data:[{id:'office',name:'Demo & Co',status:'active',sector:'Test'},{id:'second',name:'Branch',status:'suspended',sector:'Other'}]};
           if(window.offlineCompany)return {error:{message:'Unavailable'}};
           return {data:[member]};
         }
@@ -85,7 +86,7 @@ test('Central sign-in refreshes the dashboard, directory and settings immediatel
   await page.locator('#btnAdminClose').click();
   await page.locator('#homeSettings').click();
   await expect(page.locator('#cfgName')).toBeVisible();
-  await expect(page.locator('#userList button')).toContainText('Workspace permissions');
+  await expect(page.locator('#userList button').filter({hasText:'Workspace permissions'})).toContainText('Workspace permissions');
   await fits(page,'#adminModal .modal');
   await page.locator('#btnAdminClose').click();
   await page.locator('#btnLogout').click();
@@ -119,7 +120,7 @@ test('Staff and company administrators see their own name and ID without global 
     await login(page);
     await expect(page.locator('#homeAccount')).toContainText('Avery Example');
     await expect(page.locator('#homeUserId')).toContainText('owner.01');
-    for(const id of ['homeUsers','homeSettings','btnAdmin','toolAdmin'])await expect(page.locator('#'+id)).toBeHidden();
+    for(const id of ['homeUsers','homeCompanies','homeSettings','btnAdmin','toolAdmin'])await expect(page.locator('#'+id)).toBeHidden();
     await page.evaluate(()=>document.querySelector('#homeUsers').click());
     await expect(page.locator('#adminModal')).toBeHidden();
     expect(await page.evaluate(()=>window.directoryCalls)).toBe(0);
@@ -141,4 +142,111 @@ test('Local Super Admin directory stays on this device',async({page})=>{
   await expect(page.locator('#userListStatus')).toContainText('This device only · 1 account');
   await expect(page.locator('#userList')).toContainText('device-user');
   expect(await page.evaluate(()=>window.directoryCalls)).toBe(0);
+});
+
+test('Central admin can manage both directories, with independent membership, password and profile actions',async({page})=>{
+  const requests=[];
+  await page.route('https://*.supabase.co/functions/v1/mukorob-admin',route=>{
+    requests.push(route.request().postDataJSON());
+    return route.fulfill({json:{ok:true}});
+  });
+  page.on('dialog',dialog=>dialog.accept());
+  await start(page,true);
+  await page.locator('#homeCompanies').click();
+  await expect(page.locator('#companyListStatus')).toHaveText('2 of 2 companies');
+  await page.locator('#filterCompanies').fill('branch');
+  await expect(page.locator('#companyList .user-row:visible')).toHaveCount(1);
+  await page.locator('#companyList .user-row:visible button').click();
+  const dlg=page.locator('dialog[open]');
+  await dlg.getByLabel('Company status').selectOption('active');
+  await dlg.getByText('Save company').click();
+  await expect(dlg).toHaveCount(0);
+  expect(requests.at(-1)).toMatchObject({action:'update_company',organizationId:'second',status:'active',previousStatus:'suspended'});
+  await page.getByRole('navigation',{name:'Administration'}).getByText('Registered users').click();
+  const person=page.locator('#userList .user-row').filter({hasText:'demo.02'});
+  await expect(page.locator('#userList .user-row').first().getByText('Reset password')).toHaveCount(0);
+  await person.getByText('Manage user').click();
+  await dlg.getByLabel('Full name').fill('Test Name');
+  await dlg.getByLabel('Account role').selectOption('staff');
+  await dlg.getByLabel('Account status').selectOption('true');
+  await dlg.getByText('Save user').click();
+  await expect(dlg).toHaveCount(0);
+  expect(requests.at(-1)).toMatchObject({action:'update_user',profileId:'other',role:'staff',active:true,updatedAt:'v1'});
+  await person.getByText('Company access').click();
+  await dlg.getByText('Add to company').click();
+  await expect(dlg).toHaveCount(0);
+  expect(requests.at(-1)).toMatchObject({action:'set_membership',profileId:'other',organizationId:'office',active:true});
+  await person.getByText('Reset password').click();
+  await dlg.getByLabel('New password').fill('fake-synthetic-123');
+  await dlg.getByLabel('Repeat password').fill('fake-synthetic-456');
+  await dlg.getByText('Reset password',{exact:true}).click();
+  await expect(dlg.getByRole('status')).toContainText('do not match');
+  await dlg.getByLabel('Repeat password').fill('fake-synthetic-123');
+  await dlg.getByText('Reset password',{exact:true}).click();
+  await expect(dlg).toHaveCount(0);
+  expect(requests.at(-1)).toMatchObject({action:'reset_user_password',profileId:'other'});
+  expect(requests).toHaveLength(4);
+  await page.locator('#registerUserBox summary').click();
+  await expect(page.locator('#btnCreateUser')).toBeVisible();
+  await expect(page.locator('#newUserCompany option')).toHaveCount(2);
+  await fits(page,'#adminModal .modal');
+});
+
+test('About has approved public details without launching an external app',async({page})=>{
+  await start(page,true);
+  await page.locator('#homeAbout').click();
+  const details=page.locator('#mkSupport address');
+  await expect(details).toContainText('Registration No. CC/2015/05865');
+  await expect(details).toContainText('Banhof Street, Rehoboth, Namibia');
+  await expect(details.getByText('+264-81-467-1687')).toHaveAttribute('href','tel:+264814671687');
+  await expect(details.getByText('Open WhatsApp')).toHaveAttribute('href','https://wa.me/264814671687');
+  await expect(details.getByText('info.btenamibia@gmail.com')).toHaveAttribute('href','mailto:info.btenamibia@gmail.com');
+  await fits(page,'#mkSupport');
+});
+
+test('Installed browser PDF file survives waiting for central sign-in',async({page})=>{
+  const {PDFDocument}=await import('pdf-lib');
+  const doc=await PDFDocument.create();doc.addPage([200,200]);
+  await page.addInitScript(()=>{
+    Object.defineProperty(window,'launchQueue',{configurable:true,value:{setConsumer(fn){window.openFromOS=fn;}}});
+  });
+  await start(page);
+  await page.waitForFunction(()=>!!window.openFromOS);
+  await page.evaluate(async bytes=>{
+    const f=new File([new Uint8Array(bytes)],'Demo #1 & cost.PDF',{type:'application/pdf'});
+    await window.openFromOS({files:[{getFile:async()=>f}]});
+  },Array.from(await doc.save()));
+  expect(await page.evaluate(()=>window.MukorobApp.state.pendingLaunchFiles.length)).toBe(1);
+  await login(page);
+  await expect(page.locator('#docTitle')).toHaveText('Demo #1 & cost');
+  expect(await page.evaluate(()=>window.MukorobApp.state.pendingLaunchFiles.length)).toBe(0);
+});
+
+test('A Windows ticket loads a PDF once and keeps its path out of the URL and cache',async({page})=>{
+  const {PDFDocument}=await import('pdf-lib');
+  const doc=await PDFDocument.create();doc.addPage([200,200]);
+  const bytes=Buffer.from(await doc.save());
+  const ticket='a'.repeat(32),requests=[];
+  await page.addInitScript(()=>Object.defineProperty(navigator,'serviceWorker',{value:{register:async()=>({update:async()=>{}}),getRegistration:async()=>null}}));
+  await page.route('http://127.0.0.1:8787/**',async route=>{
+    const path=new URL(route.request().url()).pathname;
+    if(path==='/api/open'){
+      requests.push([route.request().method(),route.request().headers()['x-mukorob-launch']]);
+      return route.fulfill({body:bytes,contentType:'application/pdf',headers:{'X-Mukorob-Name':encodeURIComponent('Invoice #1 & Ö.PDF'),'Cache-Control':'no-store'}});
+    }
+    const response=await page.request.get(new URL(path,base).href);
+    return route.fulfill({response});
+  });
+  await page.goto('http://127.0.0.1:8787/#launch='+ticket);
+  await page.waitForFunction(()=>window.MukorobApp?.state.auth&&window.MukorobApp.state.pendingLaunchFiles.length===1);
+  expect(page.url()).toBe('http://127.0.0.1:8787/');
+  await page.evaluate(async()=>{
+    const app=window.MukorobApp;
+    app.state.auth.user={id:'example',role:'superadmin',permissions:{}};
+    window.dispatchEvent(new Event('mukorob:auth-changed'));
+    await app.consumePendingLaunchFiles();
+    await app.consumePendingLaunchFiles();
+  });
+  await expect(page.locator('#docTitle')).toHaveText('Invoice #1 & Ö');
+  expect(requests).toEqual([['POST',ticket]]);
 });

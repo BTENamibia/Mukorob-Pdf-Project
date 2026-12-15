@@ -110,18 +110,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   // Recent documents are rendered only after authentication so one local user
   // can never see another user's document list behind the login screen.
   registerServiceWorker();
-  if ('launchQueue' in window) {
-    window.launchQueue.setConsumer(async (params) => {
-      const entry = params.files && params.files[0];
-      if (!entry) return;
-      try {
-        const file = await entry.getFile();
-        if (file.type !== 'application/pdf' && !/\.pdf$/i.test(file.name)) return;
-        if (!state.auth.user || !hasPermission('open')) { state.pendingLaunchFiles.push(file); return; }
-        openFile(file);
-      } catch (_) {}
-    });
-  }
+  installPdfHandoff();
 });
 
 document.addEventListener('visibilitychange', () => {
@@ -305,6 +294,7 @@ async function openFile(file, fileHandle = null, checkpoint = null) {
   if (!hasPermission('open')) { toast('Your account does not have permission to open PDFs.'); return; }
   if(openingDocument)return;
   openingDocument=true;
+  const openingAccount=state.auth.user;
   try {
     await window.MukorobAutosave?.flush();
     window.MukorobAutosave?.pause();
@@ -313,7 +303,7 @@ async function openFile(file, fileHandle = null, checkpoint = null) {
     const hash = checkpoint ? 'library-'+checkpoint.docId : await hashBytes(buf.slice(0));
     if(checkpoint&&checkpoint.userId!==currentUserId())throw Error('Account changed.');
     const doc = await pdfjsLib.getDocument({ data: buf.slice(0) }).promise;
-    if(checkpoint&&checkpoint.userId!==currentUserId()){await doc.destroy();throw Error('Account changed.');}
+    if(openingAccount!==state.auth.user||(checkpoint&&checkpoint.userId!==currentUserId())){await doc.destroy();throw Error('Account changed.');}
 
     resetViewerState();
     state.pdfDoc = doc;
@@ -1553,7 +1543,9 @@ function hexToBytes(hex) {
 function wireAdminUI() {
   $('#btnAdmin').addEventListener('click', () => openAdmin());
   $('#homeSettings').addEventListener('click', () => openAdmin());
-  $('#homeUsers').addEventListener('click', () => openAdmin(true));
+  $('#homeUsers').addEventListener('click', () => openAdmin('users'));
+  $('#homeCompanies').addEventListener('click', () => openAdmin('companies'));
+  for(const tab of $$('#adminTabs button'))tab.onclick=()=>openAdmin(tab.dataset.adminView);
   $('#refreshUsers').addEventListener('click', renderUserList);
   $('#filterUsers').addEventListener('input', filterUserList);
   $('#btnAdminClose').addEventListener('click', () => ($('#adminModal').hidden = true));
@@ -1669,14 +1661,26 @@ function wireAdminUI() {
   });
 }
 
-function openAdmin(directoryOnly=false) {
+function openAdmin(view='settings') {
   if (!state.auth.user || state.auth.user.role !== 'superadmin') {
     toast('Sign in as Super Admin to open this panel.');
     return;
   }
   const modal=$('#adminModal');
-  modal.classList.toggle('directory-only',directoryOnly);
-  $('#adminTitle').textContent=directoryOnly?'Registered users':'Admin settings';
+  const central=state.auth.user.authProvider==='supabase';
+  if(view==='companies'&&!central)return;
+  modal.dataset.view=view;
+  $('#adminTitle').textContent=({users:'Registered users',companies:'Companies',settings:'Admin settings'})[view];
+  for(const tab of $$('#adminTabs button')){
+    tab.setAttribute('aria-pressed',String(tab.dataset.adminView===view));
+    if(tab.dataset.adminView==='companies')tab.hidden=!central;
+  }
+  $('#companyManagementSection').hidden=!central;
+  $('#filterCompanies').value='';
+  $('#registerUserBox').open=!!state.adminEditingUserId;
+  $('#newUserRole').hidden=!central;
+  for(const item of $$('#newUserCompany,#btnMigrateLocalUsers'))item.hidden=!central;
+  if(central)$('#userFormHint').textContent='Choose a company and grant only the permissions needed. Provide the temporary password privately.';
   $('#filterUsers').value='';
   modal.hidden=false;
   showAdminPanel();
@@ -1685,12 +1689,14 @@ function openAdmin(directoryOnly=false) {
 }
 function showAdminPanel() {
   $('#adminPanel').hidden = false;
-  renderUserList();
-  if($('#adminModal').classList.contains('directory-only'))return;
-  populateAdminForm();
-  renderPermissionChecks();
-  renderAuditList();
+  const view=$('#adminModal').dataset.view;
   if(state.auth.user?.authProvider==='supabase')window.MukorobRefreshCompanies?.();
+  if(view==='companies')return;
+  renderUserList();
+  if(!state.adminEditingUserId)renderPermissionChecks();
+  if(view==='users')return;
+  populateAdminForm();
+  renderAuditList();
 }
 function populateAdminForm() {
   const s = state.settings;
@@ -2182,6 +2188,7 @@ let displayedAccount=null;
 window.addEventListener('mukorob:auth-changed',updateAuthUI);
 function updateAuthUI(){
   const u=state.auth.user;
+  if(!u&&displayedAccount)state.pendingLaunchFiles=[];
   const displayName=u ? (u.role==='superadmin' ? (u.fullName || 'Super Admin') : (u.fullName || u.id)) : '';
   const company=u?.organizationName || '';
   const workspaceCompany=company.replace(/\s+CC$/i,'').replace(/\s+\(Pty\)\s+Ltd\.?$/i,'');
@@ -2204,6 +2211,7 @@ function updateAuthUI(){
   const role=superAdmin?roleLabel:(u?.role==='org_admin'?'Company Administrator':'Staff');
   $('#homeRole').textContent=u?[role,company].filter(Boolean).join(' · '):'';
   $('#homeAdmin').hidden=!superAdmin;
+  $('#homeCompanies').hidden=!superAdmin||u?.authProvider!=='supabase';
   $('#currentUserBadge').textContent=roleLabel;
   if($('#toolActivateCentral')) $('#toolActivateCentral').hidden=!u||u.role!=='superadmin'||u.authProvider==='supabase';
   $('#currentUserBadge').hidden=!u;
@@ -2245,10 +2253,53 @@ function applyPermissionUI(){
   if($('#btnAnnotate')) $('#btnAnnotate').disabled=!state.pdfDoc || !hasPermission('annotate');
 }
 
+let consumingLaunch=false;
 async function consumePendingLaunchFiles() {
-  if (!state.auth.user || !hasPermission('open') || !state.pendingLaunchFiles.length) return;
-  const queue=[...state.pendingLaunchFiles]; state.pendingLaunchFiles=[];
-  for(const file of queue) await openFile(file);
+  const actor=state.auth.user;
+  if(!actor||consumingLaunch||!state.pendingLaunchFiles.length)return;
+  if(!hasPermission('open')){
+    state.pendingLaunchFiles=[];
+    toast('Your account does not have permission to open PDFs.');
+    return;
+  }
+  consumingLaunch=true;
+  try{
+    while(state.auth.user===actor&&state.pendingLaunchFiles.length){
+      const file=state.pendingLaunchFiles.shift();
+      await openFile(file);
+    }
+  }finally{consumingLaunch=false;}
+}
+
+function installPdfHandoff(){
+  const accept=file=>{
+    state.pendingLaunchFiles.push(file);
+    return consumePendingLaunchFiles();
+  };
+  if(window.launchQueue?.setConsumer){
+    window.launchQueue.setConsumer(async params=>{
+      const entry=params.files?.[0];
+      if(!entry)return;
+      try{await accept(await entry.getFile());}
+      catch{toast('Windows could not read this PDF. Select it again using Open a PDF.');}
+    });
+  }
+  const match=location.hash.match(/^#launch=([a-f0-9]{32})$/);
+  if(location.origin!=='http://127.0.0.1:8787'||!match)return;
+  history.replaceState(history.state,'',location.pathname+location.search);
+  const owner=state.auth.user;
+  // Claim the one-use ticket before sign-in. Reading the PDF waits for permission.
+  (async()=>{
+    try{
+      const response=await fetch('/api/open',{method:'POST',cache:'no-store',
+        headers:{'X-Mukorob-Launch':match[1]}});
+      if(!response.ok||response.headers.get('Content-Type')?.split(';')[0]!=='application/pdf')throw Error();
+      const name=decodeURIComponent(response.headers.get('X-Mukorob-Name')||'Document.pdf');
+      const blob=await response.blob();
+      if(owner&&owner!==state.auth.user)return;
+      await accept(new File([blob],name,{type:'application/pdf'}));
+    }catch{toast('Could not open the selected PDF. Double-click the file again or choose Open a PDF.',6500);}
+  })();
 }
 
 async function initMukorobAuth(){
@@ -2328,7 +2379,7 @@ function renderLocalUsers(users,box){
     const perms=Object.values(u.permissions||{}).filter(Boolean).length;
     row.innerHTML=`<div><strong>${escapeHtml(u.fullName||u.id)}</strong><span>${escapeHtml(u.id)} · ${u.role==='superadmin'?'Super Admin':perms+' permissions'}${u.disabled?' · DISABLED':''}</span></div>`;
     const actions=document.createElement('div'); actions.className='user-actions';
-    if(u.role!=='superadmin'&&!$('#adminModal').classList.contains('directory-only')){
+    if(u.role!=='superadmin'){
       const edit=document.createElement('button'); edit.className='text-btn'; edit.textContent='Permissions'; edit.onclick=()=>beginEditUser(u.id);
       const reset=document.createElement('button'); reset.className='text-btn'; reset.textContent='Reset password'; reset.onclick=()=>adminResetUser(u.id);
       const toggle=document.createElement('button'); toggle.className='text-btn'; toggle.textContent=u.disabled?'Enable':'Disable'; toggle.onclick=()=>toggleUser(u.id);
@@ -2353,6 +2404,7 @@ function resetUserForm() {
 async function beginEditUser(id) {
   if(!state.auth.user || state.auth.user.role!=='superadmin') return;
   const u=await getUser(id); if(!u || u.role==='superadmin') return;
+  $('#registerUserBox').open=true;
   state.adminEditingUserId=id;
   $('#newUserName').value=u.id;
   $('#newUserFullName').value=u.fullName||'';
@@ -2719,25 +2771,9 @@ window.addEventListener('DOMContentLoaded',()=>{
   updateAuthUI();
 });
 
-async function openWindowsAssociatedPdf(){
-  const path=new URLSearchParams(location.search).get('open');
-  if(!path || !state.auth.user)return;
-  try{
-    const res=await fetch('/api/open?path='+encodeURIComponent(path));
-    if(!res.ok)throw new Error('open failed');
-    const blob=await res.blob();
-    await openFile(new File([blob],path.split('\\').pop()||path.split('/').pop()||'document.pdf',{type:'application/pdf'}));
-    history.replaceState({},'',location.pathname);
-  }catch(err){console.warn('Associated PDF could not be opened',err);toast('The selected PDF could not be opened.');}
-}
-window.addEventListener('DOMContentLoaded',()=>{
-  let tries=0; const t=setInterval(()=>{tries++;if(state.auth.user){clearInterval(t);openWindowsAssociatedPdf();}if(tries>100)clearInterval(t);},100);
-});
-
-
 /* v0.7 module bridge: expose the stable application surface to ES modules. */
 window.MukorobApp = {
-  state, $, renderUserList, toast, requirePermission, hasPermission, currentUserId, db: MukorobDB,
+  state, $, documentPermissions:MUKOROB_PERMISSIONS, renderUserList, consumePendingLaunchFiles, toast, requirePermission, hasPermission, currentUserId, db: MukorobDB,
   openFile, closeDocument, restoreDraftSource, renderPage, setScale, fitWidth, fitPage, drawAnnotationsForPage, persistAnnotations,
   saveBytesAs, buildWorkingPdfBytes, hasWorkingEdits, writeAudit, loadSettings,
   saveSettings, applySettings, updateZoomControls, buildThumbnails, highlightCurrentThumb,

@@ -1,6 +1,6 @@
-/* Mukorob PDF v0.12.1 — Free Testing Mode, account directory and launcher icons. */
-const RELEASE = '0.12.1';
-const CACHE_NAME = 'mukorob-pdf-v0.12.1-scanner-branding-signing-r1-library-r1-download-r3-central-r1-cloud-r3-toolbar-r2-saved-r2-review-r1-directory-r1';
+/* Mukorob PDF v0.13.0 — Free Testing Mode, Windows file handling and Super Admin management. */
+const RELEASE = '0.13.0';
+const CACHE_NAME = 'mukorob-pdf-v0.13.0-scanner-branding-signing-r1-library-r1-download-r3-central-r1-cloud-r3-toolbar-r2-saved-r2-review-r1-directory-r1';
 const APP_SHELL = ['./','./index.html','./manifest.webmanifest','./css/app.css','./css/workspace.css','./js/modules/support.js','./js/modules/home.js','./js/modules/page-studio.js','./js/app.js','./js/native-file-bridge.js','./js/app-core.js','./js/modules/print.js','./js/modules/annotations.js','./js/modules/organizer.js','./js/modules/autosave.js','./js/modules/data-migration.js','./js/modules/testing.js','./js/modules/v071-brand-auth.js','./js/modules/update-manager.js','./js/modules/supabase-auth.js','./js/db.js','./recover.html','./vendor/pdf.min.js','./vendor/pdf.worker.min.js','./vendor/pdf-lib.min.js','./VERSION.txt','./icons/mukorob-official-blue.jpg','./icons/mukorob-blue-192.png','./icon-192.png','./icons/icon-192.png','./icon-512.png','./icons/icon-512.png','./icon-maskable-512.png','./icons/icon-maskable-512.png','./apple-touch-icon.png','./apple-touch-icon-precomposed.png','./icons/launcher-blue-192.png','./icons/launcher-blue-512.png','./icons/launcher-blue-maskable-512.png','./icons/mukorob-blue-512.png','./icons/mukorob-blue-180.png','./icons/mukorob-blue-32.png','./icons/mukorob-blue-maskable-512.png','./js/modules/reader-controls.js','./js/modules/document-tools.js','./js/modules/scanner.js','./js/modules/cloud.js','./js/modules/document-engine.mjs','https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js','https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js','https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js'];
 const scope = new URL('./', self.location.href);
 const shellKey = new URL('index.html', scope).href;
@@ -57,6 +57,7 @@ self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
   const same = url.origin === scope.origin && url.pathname.startsWith(scope.pathname);
+  if(same && url.pathname.startsWith(scope.pathname+'api/'))return;
   if(!same && !APP_SHELL.includes(url.href))return;
   const navigation = same && event.request.mode === 'navigate';
   const applicationFile = same && /\.(?:html|js|mjs|css|txt|webmanifest|png|jpg)$/.test(url.pathname);

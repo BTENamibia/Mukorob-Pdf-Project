@@ -53,7 +53,7 @@ Set-ItemProperty -Path 'HKCU:\Software\RegisteredApplications' -Name 'MukorobPDF
 # Uninstall entry for this-user installation.
 New-Item -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\MukorobPDF' -Force|Out-Null
 Set-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\MukorobPDF' -Name DisplayName -Value 'Mukorob PDF'
-Set-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\MukorobPDF' -Name DisplayVersion -Value '0.12.1'
+Set-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\MukorobPDF' -Name DisplayVersion -Value '0.13.0'
 Set-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\MukorobPDF' -Name Publisher -Value 'Bradz Trading Enterprises CC'
 Set-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\MukorobPDF' -Name UninstallString -Value ('powershell.exe -NoProfile -ExecutionPolicy Bypass -File "'+(Join-Path $dest 'uninstall.ps1')+'"')
 
@@ -61,7 +61,4 @@ Write-Host 'Mukorob PDF installed to:' $dest
 Write-Host 'Desktop shortcut:' $desktop
 Write-Host 'PDF Open With registration: current Windows user. Choose Mukorob PDF in Windows Default apps if desired.'
 if(-not $edge){Write-Host 'Microsoft Edge was not found; the installed shortcut will open the browser fallback.'}
-Start-Process powershell.exe -WindowStyle Hidden -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',$serve,'-Port','8787')
-Start-Sleep -Milliseconds 700
-if($edge){Start-Process $edge -ArgumentList @('--app=http://127.0.0.1:8787/')}
-else{Start-Process 'http://127.0.0.1:8787/'}
+& $ps

@@ -1,4 +1,11 @@
-# Mukorob PDF v0.12.1 · Free Testing Mode
+# Mukorob PDF v0.13.0 · Free Testing Mode
+
+- **Open PDFs from Windows.** Save your work, install the updated test build over the existing version, and restart Windows once to close the old local reader. In Settings → Apps → Default apps, choose Mukorob PDF for .pdf files. Double-click a PDF and sign in if prompted. The Windows launcher now waits for the reader and delivers the selected document once. The installed web app also keeps incoming files through sign-in.
+- **Manage your organisation.** Sign in online as Central Super Admin. Open **Registered users** to edit staff and company administrator accounts, reset passwords, manage company membership and set PDF and workspace permissions. Open **Companies** to register, edit, suspend or reactivate a company. New companies have no automatic expiry during free testing. Existing dates are retained. Have users sign in again to load changes.
+- **Local accounts.** A local administrator sees only this device’s users. Use **Account settings → Reconnect central account** for the central directory. Keep your existing browser data and local backups.
+- **Mukorob Share** shows an unread count and filters for Inbox, Unread and Sent. **About & contact** lists Bradz Trading Enterprises CC’s registered details and contact links.
+
+## Mukorob PDF v0.12.1 · Free Testing Mode
 
 The dashboard shows your name, user ID and role after sign-in. Super Admins can select **Registered users** to search by name, ID or company. **Admin settings → Users & permissions** also includes management controls. The account settings gear remains available for personal settings.
 

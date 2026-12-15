@@ -1,15 +1,15 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta name="mukorob-version" content="0.12.1">
+<meta name="mukorob-version" content="0.13.0">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mukorob PDF — PDF Reader &amp; Editor</title>
 <meta name="description" content="Mukorob PDF — read, annotate and manage PDFs on any device.">
 <meta name="theme-color" content="#0B4F8A">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=0.12.1">
-<link rel="icon" type="image/png" sizes="32x32" href="icons/mukorob-blue-32.png?v=0.12.1">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=0.13.0">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/mukorob-blue-32.png?v=0.13.0">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/launcher-blue-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -125,6 +125,7 @@
             </div>
             <div id="homeAdmin" hidden>
               <button type="button" id="homeUsers">Registered users</button>
+              <button type="button" id="homeCompanies" hidden>Companies</button>
               <button type="button" id="homeSettings">Admin settings</button>
             </div>
           </section>
@@ -135,7 +136,7 @@
           <nav id="mkQuick" aria-label="Workspace shortcuts"></nav>
           <div class="mk-recent-head"><h2>Recent documents</h2><button class="text-btn" data-mk-open="btnSavedDocuments">Saved documents →</button></div>
           <div id="recentEmptyList"></div>
-          <footer><small>Bradz Trading Enterprises CC</small><button class="text-btn" id="homeDownloads">Download Centre</button><button class="text-btn" data-mk-open="toolSupport">Help</button></footer>
+          <footer><small>Bradz Trading Enterprises CC</small><button class="text-btn" id="homeAbout">About &amp; contact</button><button class="text-btn" id="homeDownloads">Download Centre</button><button class="text-btn" data-mk-open="toolSupport">Help</button></footer>
         </section>
       </div>
       <div id="pagesContainer" hidden></div>
@@ -266,6 +267,11 @@
       <button class="icon-btn" id="btnAdminClose" aria-label="Close">✕</button>
     </header>
 
+    <nav id="adminTabs" aria-label="Administration">
+      <button class="text-btn" data-admin-view="users">Registered users</button>
+      <button class="text-btn" data-admin-view="companies" hidden>Companies</button>
+      <button class="text-btn" data-admin-view="settings">Settings</button>
+    </nav>
     <div id="adminPanel" class="modal-body" hidden>
       <section>
         <h3>Branding</h3>
@@ -346,6 +352,8 @@
 
       <section id="companyManagementSection">
         <h3>Companies / workspaces</h3>
+        <input id="filterCompanies" type="search" aria-label="Search companies" placeholder="Search name or sector">
+        <p id="companyListStatus" role="status"></p>
         <div id="companyList" class="user-list"></div>
         <div class="user-form-grid company-form-grid">
           <input id="newCompanyName" placeholder="Company / workspace name" autocomplete="off">
@@ -355,7 +363,7 @@
           <button class="primary-btn" id="btnCreateCompany">Register company</button>
           <button class="text-btn" id="btnRefreshCompanies">Refresh companies</button>
         </div>
-        <p class="hint">Super Admin can register or remove companies here. A company with active users cannot be deleted until those users are reassigned or removed.</p>
+        <p class="hint">Suspend a company to restrict workspace access while keeping its records. You can reactivate it later.</p>
       </section>
 
       <section id="userManagementSection">
@@ -368,6 +376,7 @@
           <p id="userListStatus" role="status"></p>
           <div id="userList" class="user-list"></div>
         </div>
+        <details id="registerUserBox"><summary>Register or migrate users</summary>
         <div class="user-form-grid">
           <input id="newUserName" placeholder="User ID" autocomplete="off">
           <input id="newUserFullName" placeholder="Staff name" autocomplete="off">
@@ -380,6 +389,7 @@
           <button class="text-btn" id="btnCancelUserEdit" hidden>Cancel edit</button>
         </div>
         <p class="hint" id="userFormHint">A recovery code is generated for each user. Give it to the staff member securely; it can be used for self-service password recovery.</p>
+        </details>
       </section>
 
       <section>
@@ -431,8 +441,8 @@
 <script src="vendor/pdf.min.js"></script>
 <script src="vendor/pdf-lib.min.js"></script>
 <script src="js/db.js"></script>
-<script src="js/app-core.js?rev=0.12.1"></script>
+<script src="js/app-core.js?rev=0.13.0"></script>
 <script defer src="js/native-file-bridge.js"></script>
-<script type="module" src="js/app.js?rev=0.12.1"></script>
+<script type="module" src="js/app.js?rev=0.13.0"></script>
 </body>
 </html>

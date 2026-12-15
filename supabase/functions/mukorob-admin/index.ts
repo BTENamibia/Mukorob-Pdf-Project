@@ -50,6 +50,66 @@ Deno.serve(async (req) => {
     const {data:profile} = await admin.from("profiles").select("role,active").eq("id",caller.id).maybeSingle();
     if (!profile?.active || profile.role !== "superadmin") throw new Error("Super Admin permission required.");
 
+    const accountActions = ["update_user", "reset_user_password", "set_membership"];
+    const reply = (data: object) => new Response(JSON.stringify({ok:true,...data}), {headers:{...cors,"Content-Type":"application/json"}});
+    const audit = async (action: string, details: object, organization_id: string|null = null) => {
+      const {error} = await admin.from("audit_events").insert({action,user_id:caller.id,organization_id,details});
+      if(error) console.error("Administrative audit insert failed",error.code);
+    };
+    if(accountActions.includes(body.action)){
+      const targetId=String(body.profileId||"");
+      if(!targetId || targetId===caller.id) throw Error("Select a different account.");
+      const {data:target,error}=await admin.from("profiles").select("id,user_id,role,active,updated_at").eq("id",targetId).single();
+      if(error||!target||target.role==="superadmin")throw Error("Select a staff or company administrator account.");
+      if(!body.updatedAt||body.updatedAt!==target.updated_at)throw Error("Account changed. Refresh the directory.");
+      const details={target_user_id:target.user_id};
+      if(body.action==="reset_user_password"){
+        if(typeof body.password!=="string"||body.password.length<12||body.password.length>72)throw Error("Choose a password of 12 to 72 characters.");
+        const {error:resetError}=await admin.auth.admin.updateUserById(target.id,{password:body.password});
+        if(resetError)throw Error("Password reset failed. Check password requirements.");
+        await audit("central-password-reset",details);
+        return reply({});
+      }
+      if(body.action==="update_user"){
+        const full_name=String(body.fullName||"").trim();
+        if(!full_name||full_name.length>100||typeof body.active!=="boolean"||
+          !(["staff","org_admin"].includes(body.role)||(body.role==="admin"&&target.role==="admin")))throw Error("Check name, role and status.");
+        const {error:updateError}=await admin.from("profiles").update({
+          full_name,role:body.role,active:body.active,updated_at:new Date().toISOString()
+        }).eq("id",target.id).eq("role",target.role).eq("updated_at",target.updated_at).select("id").single();
+        if(updateError)throw Error("Account changed or unavailable. Refresh the directory.");
+        await audit("central-account-updated",{...details,role:body.role,active:body.active});
+        return reply({});
+      }
+      const orgId=String(body.organizationId||"");
+      if(!orgId||typeof body.active!=="boolean")throw Error("Select a company and access status.");
+      const {data:org,error:orgError}=await admin.from("organizations").select("id,status").eq("id",orgId).single();
+      if(orgError||!org||(body.active&&org.status!=="active"))throw Error("Select an active company before granting access.");
+      const {data:member,error:memberError}=await admin.from("organization_members")
+        .select("id,active").eq("user_id",target.id).eq("organization_id",org.id).maybeSingle();
+      if(memberError||(!member&&!body.active)||member?.active===body.active||
+        (member?.id||null)!==(body.memberId||null))throw Error("Membership changed. Refresh the directory.");
+      const change=member
+        ? admin.from("organization_members").update({active:body.active}).eq("id",member.id).eq("active",member.active)
+        : admin.from("organization_members").insert({organization_id:org.id,user_id:target.id,active:true,permissions:{}});
+      const {error:grantError}=await change.select("id").single();
+      if(grantError)throw Error("Unable to change membership. Refresh and check the current assignment.");
+      await audit("central-membership-updated",{...details,active:body.active},org.id);
+      return reply({});
+    }
+    if(body.action==="update_company"){
+      const name=String(body.name||"").trim(),sector=String(body.sector||"").trim()||"General";
+      if(!body.organizationId||!body.previousName||name.length<2||name.length>120||sector.length>100||
+        !["active","suspended","expired"].includes(body.status))throw Error("Check the company details.");
+      let query=admin.from("organizations").update({name,sector,status:body.status})
+        .eq("id",body.organizationId).eq("name",body.previousName).eq("status",body.previousStatus);
+      query=body.previousSector==null?query.is("sector",null):query.eq("sector",body.previousSector);
+      const {error}=await query.select("id").single();
+      if(error)throw Error("Company changed or name already in use. Refresh companies.");
+      await audit("central-company-updated",{status:body.status},body.organizationId);
+      return reply({});
+    }
+
     if (!["create_user","create_company","delete_company","list_companies"].includes(body.action)) throw new Error("Unsupported action.");
 
     if (body.action === "list_companies") {
@@ -66,8 +126,8 @@ Deno.serve(async (req) => {
       if(existingErr) throw existingErr;
       if(existing?.length) throw new Error("A company with that name already exists.");
       const now=new Date();
-      const trialEnd=new Date(now.getTime()+30*24*60*60*1000);
-      const {data:org,error}=await admin.from("organizations").insert({name,sector,status:"active",trial_start:now.toISOString(),trial_end:trialEnd.toISOString()}).select("id,name,sector,status,trial_start,trial_end,created_at").single();
+      // Free Testing Mode has no automatic company expiry.
+      const {data:org,error}=await admin.from("organizations").insert({name,sector,status:"active",trial_start:now.toISOString(),trial_end:null}).select("id,name,sector,status,trial_start,trial_end,created_at").single();
       if(error) throw error;
       const {error:auditErr}=await admin.from("audit_events").insert({organization_id:org.id,user_id:caller.id,action:"company-created",details:{organization:org.name}});
       if(auditErr) console.error("Company audit event could not be recorded",auditErr);
@@ -94,7 +154,7 @@ Deno.serve(async (req) => {
     const organizationId = String(body.organizationId || "");
     const role = ["staff","org_admin"].includes(String(body.role||"staff")) ? String(body.role||"staff") : "staff";
     const permissions = body.permissions && typeof body.permissions === "object" ? body.permissions : {};
-    if(role==="org_admin") Object.assign(permissions,{open:true,print:true,download:true,edit:true,annotate:true,signature:true,stamp:true,organize:true,recentDelete:true});
+    // Company administrators also receive only the permissions explicitly granted.
     if (!/^[a-z0-9._-]{3,32}$/.test(userId)) throw new Error("Invalid user ID.");
     if (password.length < 8) throw new Error("Temporary password must be at least 8 characters.");
     if (!organizationId) throw new Error("Company is required.");
@@ -103,7 +163,7 @@ Deno.serve(async (req) => {
     const {data:org,error:orgErr} = await admin.from("organizations").select("id,name,status,trial_end").eq("id",organizationId).maybeSingle();
     if (orgErr || !org) throw new Error("Company not found.");
     if (org.status !== "active") throw new Error("Company is not active.");
-    if (org.trial_end && new Date(org.trial_end).getTime() < Date.now()) throw new Error("Company pilot has expired.");
+
 
     const {data:created,error:createErr} = await admin.auth.admin.createUser({
       email,password,email_confirm:true,user_metadata:{mukorob_user_id:userId,full_name:fullName}
