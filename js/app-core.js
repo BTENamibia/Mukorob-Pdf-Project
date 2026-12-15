@@ -2183,7 +2183,10 @@ async function logoutUser(){
 function showAuth(view){
   $('#authModal').hidden=false;
   $('#loginView').hidden=view!=='login'; $('#forgotView').hidden=view!=='forgot'; $('#bootstrapView').hidden=view!=='bootstrap';
-  if(view==='login') setTimeout(()=>$('#loginUser').focus(),50);
+  // A delayed focus can redirect the next password keystrokes into the visible ID.
+  if(view==='login' && !$('#loginView').contains(document.activeElement)){
+    $('#loginUser').focus({preventScroll:true});
+  }
 }
 let displayedAccount=null;
 window.addEventListener('mukorob:auth-changed',updateAuthUI);

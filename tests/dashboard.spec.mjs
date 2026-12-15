@@ -277,3 +277,15 @@ test('Trusted device unlocks a PDF offline after restart without granting centra
   await page.getByText('Remove offline access on this device').click();
   expect(await page.evaluate(()=>localStorage.getItem('mk-unlock-v1:owner.01'))).toBeNull();
 });
+test('Returning to login never diverts password input into the visible user ID',async({page})=>{
+  await start(page);
+  const focused=await page.evaluate(async()=>{
+    document.querySelector('#btnForgotPassword').click();
+    document.querySelector('#btnBackLogin').click();
+    document.querySelector('#loginPassword').focus();
+    // Cover the late autofocus timer that used to interrupt fast input.
+    await new Promise(done=>setTimeout(done,120));
+    return document.activeElement?.id;
+  });
+  expect(focused).toBe('loginPassword');
+});
