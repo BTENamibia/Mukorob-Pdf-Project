@@ -41,7 +41,7 @@ function assistant(){
       for(const r of rows.slice(0,100)){
         const card=el(results,'article');
         el(card,'small',[r.value,'Page '+r.page].filter(Boolean).join(' · '));el(card,'p',r.text);
-        if(r.value!=='Only in second PDF')btn(card,'Go to page '+r.page,()=>{d.close();A.state.pageEls[r.page-1]?.scrollIntoView({block:'start'});});
+        if(r.value!=='Only in second PDF')btn(card,'Go to page '+r.page,()=>{d.close();A.state.pageEls[r.page-1]?.wrap.scrollIntoView({block:'start'});});
       }
       status.textContent=mode==='Ask'?'Closest source passages · check the cited pages.':'';
     },'primary');

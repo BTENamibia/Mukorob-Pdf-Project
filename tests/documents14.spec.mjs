@@ -34,7 +34,13 @@ test('Office text formats round trip locally and AI cites the open PDF',async({p
  await d.getByLabel('Question').fill('When is payment due?');
  await d.getByText('Find answers').click();
  await expect(d.getByText('Payment due on 25 January 2027.')).toBeVisible();
+ await page.evaluate(()=>{
+   const target=window.MukorobApp.state.pageEls[0].wrap;
+   const scroll=target.scrollIntoView.bind(target);
+   target.scrollIntoView=opts=>{window.followedSource=true;scroll(opts);};
+ });
  await d.getByText('Go to page 1').click();
+ expect(await page.evaluate(()=>window.followedSource)).toBe(true);
  await page.evaluate(()=>document.querySelector('#toolOffice').click());
  await d.getByText('Extract open PDF text').click();
  await expect(d.getByLabel('Document text')).toHaveValue(/Payment due/);
