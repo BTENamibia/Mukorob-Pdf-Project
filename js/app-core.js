@@ -2136,6 +2136,7 @@ async function createInitialSuperAdmin(id,password){
   return user;
 }
 async function loginUser(id,password){
+  if(localStorage.getItem('mk-central-linked:'+normalizeId(id)))return false;
   const now=Date.now();
   if(state.loginLockedUntil>now) return false;
   const user=await getUser(id);
@@ -2160,7 +2161,7 @@ async function restoreSession(){
     const raw=localStorage.getItem(MUKOROB_SESSION_KEY); if(!raw)return false;
     const s=JSON.parse(raw), user=await getUser(s.id);
     if(state.auth.user?.authProvider==='supabase')return true;
-    if(!user || user.disabled)return false;
+    if(!user || user.disabled || localStorage.getItem('mk-central-linked:'+user.id))return false;
     state.auth.session=s.token; state.auth.user=user;
     await migrateLegacyOwnerData(user);
     await writeAudit('session-restored', { userId: user.id });
@@ -2176,13 +2177,16 @@ async function logoutUser(){
   try { if(window.MukorobSupabase?.client && oldUser?.authProvider==='supabase') await window.MukorobSupabase.client.auth.signOut({scope:'local'}); } catch(e) { console.warn('[Mukorob logout]',e); }
   state.auth.user=null; state.auth.session=null;
   if(state.pdfDoc) await closeDocument();
-  $('#panelRecent').innerHTML=''; $('#recentEmptyList').innerHTML=''; updateAuthUI(); showAuth('login');
+  $('#panelRecent').innerHTML=''; $('#recentEmptyList').innerHTML=''; updateAuthUI(); window.dispatchEvent(new CustomEvent('mukorob:auth-changed',{detail:{user:null}})); showAuth('login');
 }
 
 function showAuth(view){
   $('#authModal').hidden=false;
   $('#loginView').hidden=view!=='login'; $('#forgotView').hidden=view!=='forgot'; $('#bootstrapView').hidden=view!=='bootstrap';
-  if(view==='login') setTimeout(()=>$('#loginUser').focus(),50);
+  // A delayed focus can redirect the next password keystrokes into the visible ID.
+  if(view==='login' && !$('#loginView').contains(document.activeElement)){
+    $('#loginUser').focus({preventScroll:true});
+  }
 }
 let displayedAccount=null;
 window.addEventListener('mukorob:auth-changed',updateAuthUI);
@@ -2208,7 +2212,7 @@ function updateAuthUI(){
   $('#homeAccount').hidden=!u;
   $('#homeName').textContent=u?.fullName||u?.id||'';
   $('#homeUserId').textContent=u?.id ? 'User ID · '+u.id : '';
-  const role=superAdmin?roleLabel:(u?.role==='org_admin'?'Company Administrator':'Staff');
+  const role=u?.authProvider==='offline'?'Offline · local documents only':superAdmin?roleLabel:(u?.role==='org_admin'?'Company Administrator':'Staff');
   $('#homeRole').textContent=u?[role,company].filter(Boolean).join(' · '):'';
   $('#homeAdmin').hidden=!superAdmin;
   $('#homeCompanies').hidden=!superAdmin||u?.authProvider!=='supabase';
@@ -2284,12 +2288,13 @@ function installPdfHandoff(){
       catch{toast('Windows could not read this PDF. Select it again using Open a PDF.');}
     });
   }
-  const match=location.hash.match(/^#launch=([a-f0-9]{32})$/);
-  if(location.origin!=='http://127.0.0.1:8787'||!match)return;
-  history.replaceState(history.state,'',location.pathname+location.search);
-  const owner=state.auth.user;
-  // Claim the one-use ticket before sign-in. Reading the PDF waits for permission.
-  (async()=>{
+  if(location.origin!=='http://127.0.0.1:8787')return;
+  async function claimWindowsFile(){
+    const match=location.hash.match(/^#launch=([a-f0-9]{32})$/);
+    if(!match)return;
+    history.replaceState(history.state,'',location.pathname+location.search);
+    const owner=state.auth.user;
+    // Claim the one-use ticket before sign-in. Reading the PDF waits for permission.
     try{
       const response=await fetch('/api/open',{method:'POST',cache:'no-store',
         headers:{'X-Mukorob-Launch':match[1]}});
@@ -2299,7 +2304,10 @@ function installPdfHandoff(){
       if(owner&&owner!==state.auth.user)return;
       await accept(new File([blob],name,{type:'application/pdf'}));
     }catch{toast('Could not open the selected PDF. Double-click the file again or choose Open a PDF.',6500);}
-  })();
+  }
+  // Launching another PDF can reuse a restored reader without reloading the page.
+  window.addEventListener('hashchange',claimWindowsFile);
+  claimWindowsFile();
 }
 
 async function initMukorobAuth(){
@@ -2311,7 +2319,7 @@ async function initMukorobAuth(){
     // account using the one-time server-controlled bootstrap.
     showAuth('login');
     if($('#loginError')){
-      $('#loginError').textContent='Use your Mukorob central account. The existing Super Admin must first activate central sign-in on their original device.';
+      $('#loginError').textContent='Use your central account. Enable offline access during an online sign-in on this device to unlock local PDFs later.';
       $('#loginError').hidden=false;
     }
   }

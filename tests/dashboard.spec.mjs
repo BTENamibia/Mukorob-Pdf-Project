@@ -232,7 +232,8 @@ test('A Windows ticket loads a PDF once and keeps its path out of the URL and ca
     const path=new URL(route.request().url()).pathname;
     if(path==='/api/open'){
       requests.push([route.request().method(),route.request().headers()['x-mukorob-launch']]);
-      return route.fulfill({body:bytes,contentType:'application/pdf',headers:{'X-Mukorob-Name':encodeURIComponent('Invoice #1 & Ö.PDF'),'Cache-Control':'no-store'}});
+      const name=requests.length===1?'Invoice #1 & Ö.PDF':'Second invoice.PDF';
+      return route.fulfill({body:bytes,contentType:'application/pdf',headers:{'X-Mukorob-Name':encodeURIComponent(name),'Cache-Control':'no-store'}});
     }
     const response=await page.request.get(new URL(path,base).href);
     return route.fulfill({response});
@@ -249,4 +250,48 @@ test('A Windows ticket loads a PDF once and keeps its path out of the URL and ca
   });
   await expect(page.locator('#docTitle')).toHaveText('Invoice #1 & Ö');
   expect(requests).toEqual([['POST',ticket]]);
+  const second='b'.repeat(32);
+  await page.evaluate(id=>{location.hash='launch='+id;},second);
+  await expect(page.locator('#docTitle')).toHaveText('Second invoice');
+  expect(page.url()).toBe('http://127.0.0.1:8787/');
+  expect(requests).toEqual([['POST',ticket],['POST',second]]);
+});
+test('Trusted device unlocks a PDF offline after restart without granting central rights',async({page,context})=>{
+  await start(page);
+  await page.locator('#trustOffline').check();
+  await login(page);
+  await page.waitForFunction(()=>navigator.serviceWorker.controller);
+  const stored=await page.evaluate(()=>localStorage.getItem('mk-unlock-v1:owner.01'));
+  expect(stored).toBeTruthy();expect(stored).not.toContain('synthetic');
+  await page.locator('#btnLogout').click();
+  await expect(page.locator('#authModal')).toBeVisible();
+  await context.setOffline(true);
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.locator('#loginUser').fill('owner.01');
+  await page.locator('#loginPassword').fill('wrong');
+  await page.locator('#btnLogin').click();
+  await expect(page.locator('#loginError')).toContainText('Could not unlock');
+  await login(page);
+  await expect(page.locator('#homeRole')).toContainText('Offline');
+  await expect(page.locator('#homeAdmin')).toBeHidden();
+  await expect(page.locator('#homeBackOffice')).toBeHidden();
+  const {PDFDocument}=await import('pdf-lib');
+  const pdf=await PDFDocument.create();pdf.addPage([120,120]);
+  await page.locator('#fileInput').setInputFiles({name:'Local test.pdf',mimeType:'application/pdf',buffer:Buffer.from(await pdf.save())});
+  await expect(page.locator('#docTitle')).toHaveText('Local test');
+  await page.locator('#btnAccountSettings').click();
+  await page.getByText('Remove offline access on this device').click();
+  expect(await page.evaluate(()=>localStorage.getItem('mk-unlock-v1:owner.01'))).toBeNull();
+});
+test('Returning to login never diverts password input into the visible user ID',async({page})=>{
+  await start(page);
+  const focused=await page.evaluate(async()=>{
+    document.querySelector('#btnForgotPassword').click();
+    document.querySelector('#btnBackLogin').click();
+    document.querySelector('#loginPassword').focus();
+    // Cover the late autofocus timer that used to interrupt fast input.
+    await new Promise(done=>setTimeout(done,120));
+    return document.activeElement?.id;
+  });
+  expect(focused).toBe('loginPassword');
 });

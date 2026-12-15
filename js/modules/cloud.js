@@ -49,22 +49,90 @@ async function cloud(mode='cloud'){
  const usageButton=add('button','Check my storage usage');d.insertBefore(usageButton,list);
  usageButton.onclick=()=>run(async()=>{const result=await withTimeout(c.rpc('mk_cloud_my_usage'));if(result.error)throw result.error;if(!d.open||A.state.auth.user?.authUserId!==uid)throw Error('Account changed.');const v=result.data?.[0];if(!v)throw Error('Usage unavailable.');usage.textContent='Your Cloud PDF storage: '+(Number(v.stored_bytes)/1048576).toFixed(2)+' MiB · '+v.object_count+' files. Excludes signing and annotation database storage.';});
  const run=async(fn)=>{if(busy)return;busy=true;save.disabled=true;try{const {data,error}=await withTimeout(c.auth.getUser());if(error||data.user?.id!==uid||A.state.auth.user?.authUserId!==uid||A.state.auth.user?.authProvider!=='supabase')throw Error('Account changed. Reopen Cloud.');await fn();}catch(e){status.textContent=e.message;}finally{busy=false;save.disabled=!A.state.fileBytesForExport;}};
- const compose=(name,path)=>{
+ const compose=(name='',path='')=>{
  if(!A.requirePermission('download'))return;
  const modal=document.createElement('dialog');modal.className='mk-signing-dialog mk-cloud-dialog';Object.assign(modal.style,{width:'min(680px,92vw)',maxWidth:'92vw',overflowX:'hidden'});
- add('h3','New document message',modal);add('p','Attachment: '+name,modal);
+ add('h3','New document message',modal);if(path)add('p','Attachment: '+name,modal);
+ const upload=add('input','',modal);upload.type='file';upload.multiple=true;upload.accept='.pdf';upload.setAttribute('aria-label','Attach PDFs');
+ const recent=add('select','',modal);recent.setAttribute('aria-label','Attach recent PDF');
+ add('option','Select a recent original (optional)',recent).value='';
+ let local=[];
+ if(path){upload.hidden=recent.hidden=true;}
+ else{
+   add('p','Up to five PDFs, 25 MB combined. Recent files use their original bytes. Save edited or redacted copies separately and attach those files. Uploads are kept in your private Cloud.',modal);
+   A.getCurrentUserRecent?.().then(rows=>{
+     if(A.state.auth.user?.authUserId!==uid||!modal.open)return;
+     local=rows.filter(row=>row.bytes instanceof Blob);
+     local.forEach((r,i)=>add('option',r.name,recent).value=String(i));
+   }).catch(()=>{recent.disabled=true;});
+ }
  const fields={};for(const kind of ['to','cc','bcc']){add('label',kind.toUpperCase()+' — Mukorob User IDs (comma separated)',modal);const input=add('input','',modal);input.type='text';input.placeholder='Enter User ID';input.style.width='100%';fields[kind]=input;}
  add('label','Subject',modal);const subject=add('input','',modal);subject.value=name.slice(0,200);subject.maxLength=200;subject.style.width='100%';
  add('label','Message',modal);const message=add('textarea','',modal);message.rows=5;message.maxLength=4000;message.style.width='100%';
  const info=add('p','Verify recipients before sending.',modal);info.setAttribute('role','status');info.style.whiteSpace='pre-wrap';
  const verify=add('button','Verify recipients',modal),send=add('button','Send',modal),cancel=add('button','Close',modal);send.disabled=true;
  let recipients=[],verified='',sending=false;
+ const draftKey='mk-message-draft:'+uid;
+ if(!path){
+   const draft=add('button','Save text draft on this device',modal);
+   const restore=add('button','Load draft',modal);
+   const clear=add('button','Discard draft',modal);
+   const reflect=()=>{restore.hidden=clear.hidden=!localStorage.getItem(draftKey);};
+   draft.onclick=()=>{
+     if(A.state.auth.user?.authUserId!==uid||!confirm('Save the recipients and message on this device? Attachments must be selected again.'))return;
+     try{localStorage.setItem(draftKey,JSON.stringify({to:fields.to.value,cc:fields.cc.value,bcc:fields.bcc.value,subject:subject.value,message:message.value}));reflect();info.textContent='Text draft saved.';}
+     catch{info.textContent='Storage unavailable.';}
+   };
+   restore.onclick=()=>{
+     const saved=JSON.parse(localStorage.getItem(draftKey)||'{}');
+     for(const [key,input] of Object.entries({...fields,subject,message}))input.value=saved[key]||'';
+     verified='';send.disabled=true;upload.value=recent.value='';info.textContent='Choose your PDFs and verify recipients again.';
+   };
+   clear.onclick=()=>{localStorage.removeItem(draftKey);reflect();};reflect();
+ }
  const signature=()=>JSON.stringify(Object.values(fields).map(f=>f.value));
  for(const f of Object.values(fields))f.oninput=()=>{send.disabled=true;verified='';info.textContent='Verify recipients before sending.';};
  const check=async()=>{const session=await withTimeout(c.auth.getUser());if(session.error||session.data.user?.id!==uid||A.state.auth.user?.authUserId!==uid||!modal.open)throw Error('Account changed.');};
  verify.onclick=async()=>{verify.disabled=true;send.disabled=true;verified='';try{await check();const sig=signature(),rows=[],seen=new Set();for(const [kind,input] of Object.entries(fields)){for(const username of input.value.split(',').map(v=>v.trim().toLowerCase()).filter(Boolean)){if(seen.has(username))throw Error('Duplicate recipient: '+username);seen.add(username);if(seen.size>20)throw Error('Maximum 20 recipients per message.');const result=await withTimeout(c.rpc('mk_share_recipient_identity',{username}));if(result.error)throw result.error;if(result.data?.length!==1)throw Error('Recipient unavailable: '+username);rows.push({...result.data[0],kind});}}if(!rows.some(r=>r.kind==='to'))throw Error('Enter at least one To recipient.');await check();if(sig!==signature())throw Error('Recipients changed. Verify again.');recipients=rows;verified=sig;info.textContent=rows.map(r=>r.kind.toUpperCase()+': '+r.full_name+' ('+r.user_id+')').join('\n');send.disabled=false;}catch(e){info.textContent=e.message;}finally{verify.disabled=false;}};
- send.onclick=async()=>{if(sending||verified!==signature())return;sending=true;send.disabled=verify.disabled=cancel.disabled=true;try{await check();if(!confirm('Send this PDF to '+recipients.length+' verified recipient(s) for seven days? Recipients may retain copies.'))return;const result=await c.from('mk_cloud_shares').insert(recipients.map(r=>({recipient_id:r.id,recipient_kind:r.kind,source_path:path,name,subject:subject.value,message:message.value}))).select('id');if(result.error)throw result.error;if(result.data.length!==recipients.length)throw Error('Unexpected delivery record count. Check Sent before retrying.');info.textContent='Successfully shared with '+result.data.length+' recipient(s).';A.toast(info.textContent);status.textContent=info.textContent;verified='';await shares();}catch(e){info.textContent=e.message+' Check Sent before retrying.';verified='';}finally{sending=false;verify.disabled=cancel.disabled=false;send.disabled=verified!==signature();}};
- cancel.onclick=()=>{if(!sending)modal.close();};modal.addEventListener('cancel',e=>{if(sending)e.preventDefault();});modal.onclose=()=>modal.remove();document.body.append(modal);modal.showModal();
+ send.onclick=async()=>{
+   if(sending||!verified||verified!==signature())return;
+   sending=true;send.disabled=verify.disabled=cancel.disabled=true;
+   let uploads=0;
+   try{
+     await check();
+     const delivery=recipients.slice(),title=subject.value,body=message.value;
+     const attachments=path?[{name,path}]:Array.from(upload.files).map(file=>({name:file.name,file}));
+     if(!path&&recent.value){
+       const entry=local[Number(recent.value)];attachments.push({name:entry.name,file:entry.bytes});
+     }
+     if(!attachments.length||attachments.length>5||attachments.reduce((n,a)=>n+(a.file?.size||0),0)>26214400)
+       throw Error('Choose 1 to 5 PDFs up to 25 MB total.');
+     if(!confirm('Share '+attachments.map(a=>a.name).join(', ')+' with '+delivery.map(r=>r.user_id).join(', ')+' for seven days? Recipients may retain copies.'))return;
+     for(const a of attachments){
+       if(!a.file)continue;
+       if(!/\.pdf$/i.test(a.name)||!(await a.file.slice(0,1024).text()).includes('%PDF-'))throw Error('Choose a valid PDF.');
+       a.name=a.name.replace(/[^a-zA-Z0-9._ -]/g,'_').replace(/\.pdf$/i,'').slice(0,120)+'.pdf';
+     }
+     for(const a of attachments){
+       if(!a.file)continue;
+       await check();a.path=uid+'/'+crypto.randomUUID()+'--'+a.name;
+       const saved=await store.upload(a.path,a.file,{contentType:'application/pdf',upsert:false});
+       if(saved.error)throw saved.error;uploads++;
+     }
+     await check();
+     const rows=attachments.flatMap(a=>delivery.map(r=>({recipient_id:r.id,recipient_kind:r.kind,source_path:a.path,name:a.name,subject:title||a.name,message:body})));
+     const result=await c.from('mk_cloud_shares').insert(rows).select('id');
+     if(result.error)throw result.error;
+     if(result.data.length!==rows.length)throw Error('Unexpected delivery record count.');
+     verified='';info.textContent='Successfully shared '+attachments.length+' PDF(s) with '+delivery.length+' recipient(s).';
+     A.toast(info.textContent);status.textContent=info.textContent;await shares();
+   }catch(e){info.textContent=e.message+(uploads?' Uploaded copies remain in your private Cloud.':'')+' Check Sent before retrying.';verified='';}
+   finally{sending=false;verify.disabled=cancel.disabled=false;send.disabled=!verified||verified!==signature();}
+ };
+ const accountChanged=()=>{if(A.state.auth.user?.authUserId!==uid)modal.close();};
+ window.addEventListener('mukorob:auth-changed',accountChanged);
+ modal.addEventListener('close',()=>window.removeEventListener('mukorob:auth-changed',accountChanged));
+  cancel.onclick=()=>{if(!sending)modal.close();};modal.addEventListener('cancel',e=>{if(sending)e.preventDefault();});modal.onclose=()=>modal.remove();document.body.append(modal);modal.showModal();
  };
  const shareMenu=add('button','Mukorob Share');d.insertBefore(shareMenu,list);
  let folder='All';
@@ -91,6 +159,7 @@ async function cloud(mode='cloud'){
    add('option',label,select).value=label;
  }
  select.value=folder;select.onchange=()=>{folder=select.value;search.oninput();};
+ const fresh=add('button','New message',controls);fresh.onclick=()=>compose();
  const reload=add('button','Refresh messages',controls);reload.onclick=()=>run(()=>shares(page));
  const count=add('small','',list);count.className='mk-inbox-count';count.setAttribute('role','status');
  for(const direction of ['Inbox','Sent']){

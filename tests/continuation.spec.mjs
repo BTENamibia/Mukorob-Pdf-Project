@@ -105,3 +105,26 @@ test('Unread badge and message filters follow read state and sign out',async({pa
   await page.evaluate(()=>{window.MukorobApp.state.auth.user=null;window.dispatchEvent(new Event('mukorob:auth-changed'));});
   await expect(page.locator('dialog[open]')).toHaveCount(0);
 });
+test('Share composes local attachments with a saved draft and separate recipient rows',async({page})=>{
+  await page.evaluate(()=>{
+    const c=window.MukorobSupabase.client;
+    const old=c.from;window.uploads=[];window.inserted=[];
+    c.rpc=async(name,{username}={})=>({data:name==='mk_share_recipient_identity'?[{id:username,user_id:username,full_name:'Example'}]:[]});
+    c.storage.from=()=>({upload:async key=>{window.uploads.push(key);return {};}});
+    c.from=table=>({...old(table),insert(rows){window.inserted=rows;return {select:async()=>({data:rows})};}});
+  });
+  page.on('dialog',d=>d.accept());
+  await page.addScriptTag({path:'js/modules/cloud.js'});await page.locator('#btnShare').click();
+  await page.getByText('New message').click();
+  const d=page.locator('dialog[open]').last();
+  await d.getByPlaceholder('Enter User ID').first().fill('one');
+  await d.getByPlaceholder('Enter User ID').last().fill('two');
+  await d.getByText('Save text draft on this device').click();
+  await d.getByText('Load draft').click();
+  await d.getByLabel('Attach PDFs').setInputFiles(['Test1.pdf','Test2.pdf'].map(name=>({name,mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.7 fixture')})));
+  await d.getByText('Verify recipients',{exact:true}).click();
+  await d.getByText('Send',{exact:true}).click();
+  await expect(d.getByText(/Successfully shared 2 PDF/)).toBeVisible();
+  expect(await page.evaluate(()=>window.uploads.length)).toEqual(2);
+  expect(await page.evaluate(()=>window.inserted.map(r=>r.recipient_kind))).toEqual(['to','bcc','to','bcc']);
+});

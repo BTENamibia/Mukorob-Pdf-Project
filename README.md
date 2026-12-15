@@ -1,4 +1,13 @@
-# Mukorob PDF v0.13.0 · Free Testing Mode
+# Mukorob PDF v0.14.0 · Free Testing Mode
+
+[Setup and testing guide](docs/RELEASE-0.14.0.md)
+
+- Sign in online on a trusted device to enable seven-day offline PDF unlock.
+- Central Back Office for internal staff, tickets, quotations, invoices, receipts and reports.
+- Share multiple PDFs, save a local draft or request typed acknowledgements in Group Sign.
+- Import and export Office text, edit new PDF copies and analyse text privately with Mukorob AI.
+
+## Mukorob PDF v0.13.0 · Free Testing Mode
 
 - **Open PDFs from Windows.** Save your work, install the updated test build over the existing version, and restart Windows once to close the old local reader. In Settings → Apps → Default apps, choose Mukorob PDF for .pdf files. Double-click a PDF and sign in if prompted. The Windows launcher now waits for the reader and delivers the selected document once. The installed web app also keeps incoming files through sign-in.
 - **Manage your organisation.** Sign in online as Central Super Admin. Open **Registered users** to edit staff and company administrator accounts, reset passwords, manage company membership and set PDF and workspace permissions. Open **Companies** to register, edit, suspend or reactivate a company. New companies have no automatic expiry during free testing. Existing dates are retained. Have users sign in again to load changes.

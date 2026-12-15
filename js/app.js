@@ -17,3 +17,7 @@ import './modules/cloud.js';
 
 import './modules/support.js';
 import './modules/home.js';
+import './modules/backoffice.js';
+import './modules/documents.js';
+import './modules/assistant.js';
+import './modules/group-sign.js';
