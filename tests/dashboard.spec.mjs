@@ -232,7 +232,8 @@ test('A Windows ticket loads a PDF once and keeps its path out of the URL and ca
     const path=new URL(route.request().url()).pathname;
     if(path==='/api/open'){
       requests.push([route.request().method(),route.request().headers()['x-mukorob-launch']]);
-      return route.fulfill({body:bytes,contentType:'application/pdf',headers:{'X-Mukorob-Name':encodeURIComponent('Invoice #1 & Ö.PDF'),'Cache-Control':'no-store'}});
+      const name=requests.length===1?'Invoice #1 & Ö.PDF':'Second invoice.PDF';
+      return route.fulfill({body:bytes,contentType:'application/pdf',headers:{'X-Mukorob-Name':encodeURIComponent(name),'Cache-Control':'no-store'}});
     }
     const response=await page.request.get(new URL(path,base).href);
     return route.fulfill({response});
@@ -249,6 +250,11 @@ test('A Windows ticket loads a PDF once and keeps its path out of the URL and ca
   });
   await expect(page.locator('#docTitle')).toHaveText('Invoice #1 & Ö');
   expect(requests).toEqual([['POST',ticket]]);
+  const second='b'.repeat(32);
+  await page.evaluate(id=>{location.hash='launch='+id;},second);
+  await expect(page.locator('#docTitle')).toHaveText('Second invoice');
+  expect(page.url()).toBe('http://127.0.0.1:8787/');
+  expect(requests).toEqual([['POST',ticket],['POST',second]]);
 });
 test('Trusted device unlocks a PDF offline after restart without granting central rights',async({page,context})=>{
   await start(page);

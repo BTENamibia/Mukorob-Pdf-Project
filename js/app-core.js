@@ -2288,12 +2288,13 @@ function installPdfHandoff(){
       catch{toast('Windows could not read this PDF. Select it again using Open a PDF.');}
     });
   }
-  const match=location.hash.match(/^#launch=([a-f0-9]{32})$/);
-  if(location.origin!=='http://127.0.0.1:8787'||!match)return;
-  history.replaceState(history.state,'',location.pathname+location.search);
-  const owner=state.auth.user;
-  // Claim the one-use ticket before sign-in. Reading the PDF waits for permission.
-  (async()=>{
+  if(location.origin!=='http://127.0.0.1:8787')return;
+  async function claimWindowsFile(){
+    const match=location.hash.match(/^#launch=([a-f0-9]{32})$/);
+    if(!match)return;
+    history.replaceState(history.state,'',location.pathname+location.search);
+    const owner=state.auth.user;
+    // Claim the one-use ticket before sign-in. Reading the PDF waits for permission.
     try{
       const response=await fetch('/api/open',{method:'POST',cache:'no-store',
         headers:{'X-Mukorob-Launch':match[1]}});
@@ -2303,7 +2304,10 @@ function installPdfHandoff(){
       if(owner&&owner!==state.auth.user)return;
       await accept(new File([blob],name,{type:'application/pdf'}));
     }catch{toast('Could not open the selected PDF. Double-click the file again or choose Open a PDF.',6500);}
-  })();
+  }
+  // Launching another PDF can reuse a restored reader without reloading the page.
+  window.addEventListener('hashchange',claimWindowsFile);
+  claimWindowsFile();
 }
 
 async function initMukorobAuth(){
