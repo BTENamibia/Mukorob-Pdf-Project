@@ -1,3 +1,4 @@
+import {remember,forget,trusted,unlock} from './offline.js';
 /* Mukorob PDF — central Supabase identity bridge.
    IndexedDB remains the offline cache; Supabase Auth is the cross-device identity. */
 (() => {
@@ -28,7 +29,7 @@
     return { profile, memberships: memberships || [] };
   }
 
-  function applyCentralIdentity(authUser, profile, memberships) {
+  function applyCentralIdentity(authUser, profile, memberships, wait=false) {
     if (!profile || !profile.active) throw new Error('Mukorob account is not active.');
     // Free Testing Mode respects explicit company status without a time limit.
     const membership=memberships.find(m=>m.organizations?.status==='active')||null;
@@ -45,13 +46,16 @@
       organizationName: membership?.organizations?.name || '',
       organizationSector: membership?.organizations?.sector || ''
     };
+    if(wait)return local;
+    return showAccount(local);
+  }
+  function showAccount(local){
     A.state.auth.user = local;
     localStorage.setItem('mk-central-linked:'+A.normalizeId(local.id),'1');
     if(local.role==='superadmin')localStorage.setItem('mukorob-central-superadmin-bootstrap-v2','activated');
     localStorage.removeItem('mukorob-pdf-session-v1');
-    A.state.auth.session = authUser.id;
+    A.state.auth.session = local.authUserId;
     localStorage.setItem('mukorob-central-user', JSON.stringify({id: local.id, organizationId: local.organizationId}));
-    document.querySelector('#authModal')?.setAttribute('hidden', '');
     document.querySelector('#authModal').hidden = true;
     A.updateZoomControls();
     window.dispatchEvent(new CustomEvent('mukorob:auth-changed', {detail:{user:local}}));
@@ -62,13 +66,18 @@
   async function centralLogin(id, password) {
     const normalized = A.normalizeId(id);
 
+    if(!normalized||!password)throw Error('Enter your user ID and password.');
+    if(!navigator.onLine||!client){
+      if(trusted(normalized))return unlock(normalized,password);
+      if(localStorage.getItem('mk-central-linked:'+normalized)||!await A.getUser(normalized))return unlock(normalized,password);
+    }
     // v0.7.4 safety fix:
     // Do NOT call auth.signUp() as an automatic fallback from the login screen.
     // That path can trigger Supabase email/rate limits and, with hosted email
     // confirmation enabled, it cannot create a usable internal session anyway.
     // Existing Bradz/Mukorob local accounts must remain usable while the central
     // identity migration is being completed.
-    let { data, error } = await client.auth.signInWithPassword({
+    let { data, error } = !navigator.onLine||!client?{error:Error("Offline")} : await client.auth.signInWithPassword({
       email: centralEmail(normalized),
       password
     });
@@ -79,7 +88,7 @@
     if (error) {
       const localForBootstrap = await A.getUser(normalized);
       const bootstrapAttemptKey = 'mukorob-central-superadmin-bootstrap-v2';
-      if (localForBootstrap?.role === 'superadmin' && !localForBootstrap.disabled && await A.hashPassword(password,localForBootstrap.passwordSalt)===localForBootstrap.passwordHash && !localStorage.getItem(bootstrapAttemptKey)) {
+      if (client&&navigator.onLine&&localForBootstrap?.role === 'superadmin' && !localForBootstrap.disabled && await A.hashPassword(password,localForBootstrap.passwordSalt)===localForBootstrap.passwordHash && !localStorage.getItem(bootstrapAttemptKey)) {
         const bootstrapToken = window.prompt('Mukorob Central Admin activation code (one time):');
         if (bootstrapToken) {
           try {
@@ -105,8 +114,14 @@
 
     if (!error && data?.user) {
       const bundle = await profileFor(data.user.id);
+      if (!bundle.profile?.active)forget(normalized);
       if (!bundle.profile) throw new Error('Central account has not been provisioned by Mukorob Administration.');
-      applyCentralIdentity(data.user, bundle.profile, bundle.memberships);
+      const account=applyCentralIdentity(data.user, bundle.profile, bundle.memberships,true);
+      const before=A.state.auth.user;
+      try{await remember(account,password,A.$('#trustOffline').checked);}
+      catch{A.toast('Device storage unavailable. Offline access was not saved.');}
+      if(A.state.auth.user!==before)throw Error("Session changed. Please sign in again.");
+      showAccount(account);
       await A.writeAudit('central-login', {userId: normalized});
       return true;
     }
@@ -114,6 +129,8 @@
     // Safe local-first fallback for accounts that have not yet been provisioned
     // in Supabase Auth. This deliberately avoids signUp(), so a login attempt
     // cannot consume the Auth email rate limit.
+    if(error?.code==='invalid_credentials')forget(normalized);
+    if(error?.name==='AuthRetryableFetchError'&&trusted(normalized))return unlock(normalized,password);
     const local = await A.getUser(normalized);
     if(localStorage.getItem('mk-central-linked:'+normalized))throw Error('This account is centrally registered. Sign in with your central credentials; local password fallback is disabled on this device.');
     if(local?.role==='superadmin' && localStorage.getItem('mukorob-central-superadmin-bootstrap-v2')) throw new Error('Central sign-in failed. Check your connection and credentials, then retry. No activation code is required.');
@@ -162,6 +179,10 @@
     if (!data.session?.user) return false;
     try {
       const bundle = await profileFor(data.session.user.id);
+      if(A.state.auth.user?.authProvider==='offline'||A.$('#btnLogin').disabled)return false;
+      if(!bundle.profile?.active||(!bundle.memberships.some(m=>m.organizations?.status==='active'&&m.permissions?.open)&&bundle.profile?.role!=='superadmin')){
+        if(bundle.profile?.user_id)forget(bundle.profile.user_id);
+      }
       applyCentralIdentity(data.session.user, bundle.profile, bundle.memberships);
       await A.renderRecentList();
       await A.consumePendingLaunchFiles();
@@ -692,22 +713,29 @@
   }
 
   document.addEventListener('click', async e => {
-    if (e.target?.id === 'btnLogin') {
+    if (['btnLogin','btnUnlock'].includes(e.target?.id)) {
       e.stopImmediatePropagation();
       e.preventDefault();
       const id=document.querySelector('#loginUser')?.value;
       const password=document.querySelector('#loginPassword')?.value;
       try {
         document.querySelector('#loginError').hidden=true;
-        await centralLogin(id,password);
+        if(A.$('#btnLogin').disabled)return;
+        A.$('#btnLogin').disabled=A.$('#btnUnlock').disabled=true;
+        try{
+          if(e.target.id==='btnUnlock')await unlock(id,password);
+          else await centralLogin(id,password);
+        }finally{A.$('#btnLogin').disabled=A.$('#btnUnlock').disabled=false;}
+        A.$('#trustOffline').checked=false;
         document.querySelector('#loginPassword').value='';
         A.updateZoomControls();
         await A.renderRecentList();
         await A.consumePendingLaunchFiles?.();
-        A.toast('Welcome, '+(A.state.auth.user.fullName||A.state.auth.user.id)+'.');
+        A.toast(A.state.auth.user.authProvider==='offline'?'Offline · local documents only. Sign in online for central services.':'Welcome, '+(A.state.auth.user.fullName||A.state.auth.user.id)+'.');
       } catch(err) {
         const msg=err?.message || 'Central sign-in failed.';
         const box=document.querySelector('#loginError');
+        if(trusted(id)&&(!navigator.onLine||!client||/fetch|network|connection/i.test(msg)))A.$('#btnUnlock').hidden=false;
         box.textContent=msg; box.hidden=false;
       }
     }
@@ -724,6 +752,14 @@
     const u=A.state.auth.user;
     add('p',u?((u.fullName||u.id)+' — '+(u.role==='superadmin'?(u.authProvider==='supabase'?'Central Super Admin':'Local Super Admin'):u.role)):'Not signed in');
     const status=add('p','Connection not yet verified.');status.setAttribute('role','status');
+    if(u&&trusted(u.id)){
+      const remove=add('button','Remove offline access on this device');
+      remove.onclick=()=>{forget(u.id);remove.remove();status.textContent='Offline unlock removed. Sign out to close this session.';};
+    }else if(u?.authProvider==='supabase')add('p','To enable offline access, sign out and select Enable offline access when signing back in on a private device.');
+    if(u?.authProvider==='offline'){
+      add('p','Offline access is limited to documents on this device. Save your work, reconnect, then sign out and sign back in for central services.');
+      add('button','Close').onclick=()=>d.close();d.onclose=()=>d.remove();document.body.append(d);d.showModal();return;
+    }
     const check=add('button','Check central connection'), reconnect=add('button','Reconnect central account'), close=add('button','Close');
     const run=async(restore)=>{check.disabled=reconnect.disabled=true;status.textContent='Checking central account…';let timer;
       try{
@@ -743,8 +779,16 @@
   document.querySelector('#btnAccountSettings')?.addEventListener('click',openAccountSettings);
   window.MukorobSupabase = {get client(){return client;}, centralLogin, centralLogout, restoreCentral, provisionUser, refreshCentralUsers, loadDirectory};
 
+  function connectivity(){
+    A.$('#btnUnlock').hidden=navigator.onLine&&!!client;
+    A.$('#trustLine').hidden=!navigator.onLine;
+  }
+  window.addEventListener('offline',connectivity);
+  window.addEventListener('online',()=>{connectivity();if(!client&&!A.state.auth.user)boot();});
   const boot = async () => {
-    try { await initSupabase(); } catch (e) { console.error('[Mukorob Supabase] client load failed', e); return; }
+    connectivity();
+    if(!navigator.onLine)return;
+    try { await initSupabase();connectivity(); } catch (e) { console.error('[Mukorob Supabase] client load failed', e); return; }
     interceptUI();
     await restoreCentral();
     interceptUI();

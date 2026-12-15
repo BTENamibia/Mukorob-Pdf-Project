@@ -1,21 +1,22 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta name="mukorob-version" content="0.13.0">
+<meta name="mukorob-version" content="0.14.0">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mukorob PDF — PDF Reader &amp; Editor</title>
 <meta name="description" content="Mukorob PDF — read, annotate and manage PDFs on any device.">
 <meta name="theme-color" content="#0B4F8A">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=0.13.0">
-<link rel="icon" type="image/png" sizes="32x32" href="icons/mukorob-blue-32.png?v=0.13.0">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=0.14.0">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/mukorob-blue-32.png?v=0.14.0">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/launcher-blue-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Mukorob PDF">
 <link rel="stylesheet" href="css/app.css">
 <link rel="stylesheet" href="css/workspace.css">
+<link rel="stylesheet" href="css/suite.css">
 </head>
 <body>
 
@@ -134,6 +135,7 @@
             <div id="mkOpenActions"><button class="primary-btn" id="btnOpenEmpty">Open a PDF</button></div>
           </div>
           <nav id="mkQuick" aria-label="Workspace shortcuts"></nav>
+          <div id="mkServices"><button id="homeDocuments">Office documents</button><button id="homeAI">Mukorob AI</button><button id="homeBackOffice" hidden>Back Office</button><button id="homeSign" hidden>Group Sign</button><button id="homeTickets" hidden>My tickets</button></div>
           <div class="mk-recent-head"><h2>Recent documents</h2><button class="text-btn" data-mk-open="btnSavedDocuments">Saved documents →</button></div>
           <div id="recentEmptyList"></div>
           <footer><small>Bradz Trading Enterprises CC</small><button class="text-btn" id="homeAbout">About &amp; contact</button><button class="text-btn" id="homeDownloads">Download Centre</button><button class="text-btn" data-mk-open="toolSupport">Help</button></footer>
@@ -164,6 +166,7 @@
     <button id="toolPrint">🖨 <span>Print PDF</span></button>
     <button id="toolESignature">✒ <span>E-signature</span></button>
     <button id="toolDownloads">↓ <span>Download Centre</span></button>
+    <button id="toolOffice">Office documents &amp; PDF copies</button><button id="toolAI">Mukorob AI</button>
     <button id="toolSupport">? <span>Support Centre &amp; installation</span></button>
     <button id="toolCloud">☁ Mukorob Cloud</button><button id="toolActivateCentral">Activate Central Super Admin</button><button id="toolSigningLibrary">▤ <span>My Signing Library (signatures, initials &amp; stamps)</span></button><button id="toolPasteAnnotation">▣ <span>Paste annotation</span></button><button id="toolInsertText">T <span>Insert text</span></button><button id="toolCompanyStamp">▣ <span>My company stamp</span></button>
     <button id="toolUploadStamp">⇧ <span>Upload / change my stamp</span></button>
@@ -232,7 +235,9 @@
       <h2>Sign in</h2><p class="muted">Use your Mukorob PDF user ID and password.</p>
       <label>User ID<input id="loginUser" autocomplete="username" autocapitalize="none"></label>
       <label>Password<input id="loginPassword" type="password" autocomplete="current-password"></label>
+      <label id="trustLine"><input type="checkbox" id="trustOffline"> Enable offline access for 7 days on this private device</label>
       <button class="primary-btn auth-submit" id="btnLogin">Sign in</button>
+      <button class="text-btn auth-link" id="btnUnlock" hidden>Unlock local documents offline</button>
       <button class="text-btn auth-link" id="btnForgotPassword">Forgot password?</button>
       <button class="text-btn auth-link" id="loginSupport">Registration &amp; installation help</button>
       <p class="error" id="loginError" hidden>Invalid user ID or password.</p>
@@ -441,8 +446,8 @@
 <script src="vendor/pdf.min.js"></script>
 <script src="vendor/pdf-lib.min.js"></script>
 <script src="js/db.js"></script>
-<script src="js/app-core.js?rev=0.13.0"></script>
+<script src="js/app-core.js?rev=0.14.0"></script>
 <script defer src="js/native-file-bridge.js"></script>
-<script type="module" src="js/app.js?rev=0.13.0"></script>
+<script type="module" src="js/app.js?rev=0.14.0"></script>
 </body>
 </html>

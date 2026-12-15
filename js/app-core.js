@@ -2136,6 +2136,7 @@ async function createInitialSuperAdmin(id,password){
   return user;
 }
 async function loginUser(id,password){
+  if(localStorage.getItem('mk-central-linked:'+normalizeId(id)))return false;
   const now=Date.now();
   if(state.loginLockedUntil>now) return false;
   const user=await getUser(id);
@@ -2160,7 +2161,7 @@ async function restoreSession(){
     const raw=localStorage.getItem(MUKOROB_SESSION_KEY); if(!raw)return false;
     const s=JSON.parse(raw), user=await getUser(s.id);
     if(state.auth.user?.authProvider==='supabase')return true;
-    if(!user || user.disabled)return false;
+    if(!user || user.disabled || localStorage.getItem('mk-central-linked:'+user.id))return false;
     state.auth.session=s.token; state.auth.user=user;
     await migrateLegacyOwnerData(user);
     await writeAudit('session-restored', { userId: user.id });
@@ -2176,7 +2177,7 @@ async function logoutUser(){
   try { if(window.MukorobSupabase?.client && oldUser?.authProvider==='supabase') await window.MukorobSupabase.client.auth.signOut({scope:'local'}); } catch(e) { console.warn('[Mukorob logout]',e); }
   state.auth.user=null; state.auth.session=null;
   if(state.pdfDoc) await closeDocument();
-  $('#panelRecent').innerHTML=''; $('#recentEmptyList').innerHTML=''; updateAuthUI(); showAuth('login');
+  $('#panelRecent').innerHTML=''; $('#recentEmptyList').innerHTML=''; updateAuthUI(); window.dispatchEvent(new CustomEvent('mukorob:auth-changed',{detail:{user:null}})); showAuth('login');
 }
 
 function showAuth(view){
@@ -2208,7 +2209,7 @@ function updateAuthUI(){
   $('#homeAccount').hidden=!u;
   $('#homeName').textContent=u?.fullName||u?.id||'';
   $('#homeUserId').textContent=u?.id ? 'User ID · '+u.id : '';
-  const role=superAdmin?roleLabel:(u?.role==='org_admin'?'Company Administrator':'Staff');
+  const role=u?.authProvider==='offline'?'Offline · local documents only':superAdmin?roleLabel:(u?.role==='org_admin'?'Company Administrator':'Staff');
   $('#homeRole').textContent=u?[role,company].filter(Boolean).join(' · '):'';
   $('#homeAdmin').hidden=!superAdmin;
   $('#homeCompanies').hidden=!superAdmin||u?.authProvider!=='supabase';
@@ -2311,7 +2312,7 @@ async function initMukorobAuth(){
     // account using the one-time server-controlled bootstrap.
     showAuth('login');
     if($('#loginError')){
-      $('#loginError').textContent='Use your Mukorob central account. The existing Super Admin must first activate central sign-in on their original device.';
+      $('#loginError').textContent='Use your central account. Enable offline access during an online sign-in on this device to unlock local PDFs later.';
       $('#loginError').hidden=false;
     }
   }
