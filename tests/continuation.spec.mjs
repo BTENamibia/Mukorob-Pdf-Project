@@ -83,3 +83,25 @@ test('Extraction previews odd pages and blocks empty selection',async({page})=>{
   await page.locator('input').fill('');
   await expect(page.locator('#btnExtractCopy')).toBeDisabled();
 });
+
+test('Unread badge and message filters follow read state and sign out',async({page})=>{
+  await page.evaluate(()=>{
+    const quick=document.createElement('nav');quick.id='mkQuick';
+    const btn=document.createElement('button');btn.dataset.mkOpen='btnShare';btn.textContent='Share';quick.append(btn);document.body.append(quick);
+    window.MukorobSupabase.client.rpc=async()=>({data:window.records.length?[]:[{id:'doc'}]});
+  });
+  await page.addScriptTag({path:'js/modules/cloud.js'});
+  await page.evaluate(()=>window.dispatchEvent(new Event('mukorob:auth-changed')));
+  await expect(page.locator('#mkQuick .mk-unread')).toHaveText('1');
+  await page.locator('#btnShare').click();
+  await page.getByLabel('Filter messages').selectOption('Sent');
+  await expect(page.getByText('Mark as read')).toBeHidden();
+  await page.getByLabel('Filter messages').selectOption('Unread');
+  await page.getByText('Mark as read').click();
+  await expect(page.locator('#mkQuick .mk-unread')).toHaveCount(0);
+  await expect(page.getByText('No matching messages on this page.')).toBeVisible();
+  await page.getByLabel('Filter messages').selectOption('Inbox');
+  await expect(page.getByText('Read',{exact:true})).toBeVisible();
+  await page.evaluate(()=>{window.MukorobApp.state.auth.user=null;window.dispatchEvent(new Event('mukorob:auth-changed'));});
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+});

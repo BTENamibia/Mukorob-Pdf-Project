@@ -125,9 +125,6 @@
 #homeAdmin button:is(:hover,:focus-visible) {outline:2px solid var(--accent);outline-offset:2px}
 #adminModal .modal {max-width:600px}
 #adminModal .modal-head {z-index:1}
-#adminModal.directory-only #adminPanel > :not(#userManagementSection),
-#adminModal.directory-only #userManagementSection > :not(.user-directory) {display:none}
-#adminModal.directory-only #userManagementSection {padding-top:0;border:none}
 #userListStatus {font-size:13px;line-height:1.5;color:var(--text-dim);margin:12px 0}
 #filterUsers {flex:1 1 160px;min-width:0}
 #userManagementSection :is(input,button,select) {min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
@@ -143,3 +140,38 @@
   #homeAdmin button {flex:1 1 auto;padding:9px 8px;font-size:13px}
   #adminPanel :is(.user-form-grid,.permission-grid) {grid-template-columns:minmax(0,1fr)}
 }
+
+/* Users and companies share the protected settings panel and its mobile layout. */
+#adminTabs {display:flex;gap:4px;padding:6px 12px;flex-wrap:wrap;border-bottom:1px solid var(--border)}
+#adminTabs button {flex:1 0 auto;font-size:13px;min-height:42px;border-radius:9px}
+#adminTabs [aria-pressed=true] {color:white;background:#0759b5}
+#adminModal[data-view=users] #adminPanel > :not(#userManagementSection),
+#adminModal[data-view=companies] #adminPanel > :not(#companyManagementSection) {display:none}
+#adminModal:is([data-view=users],[data-view=companies]) #adminPanel section {padding-top:0;border:0}
+#adminModal[data-view=users] #userManagementSection>h3,
+#adminModal[data-view=companies] #companyManagementSection>h3 {display:none}
+#registerUserBox {order:-1;padding:10px 0;border-bottom:1px solid var(--border)}
+#registerUserBox summary {font-weight:650;cursor:pointer;padding:7px;color:var(--text)}
+#filterCompanies,#registerUserBox select {padding:11px;background:var(--surface-2);border:1px solid var(--border);border-radius:9px;color:var(--text);font:inherit}
+#filterCompanies::placeholder,#filterUsers::placeholder {color:var(--text-dim)}
+#companyListStatus,#userListStatus {font-size:13px;color:var(--text-dim);line-height:1.45}
+#adminPanel .user-actions {gap:6px;max-width:100%}
+#adminPanel .user-actions button {border:1px solid var(--border);background:var(--surface);border-radius:8px;min-height:38px}
+.mk-workspace-admin .mk-input {display:block;line-height:1.5}
+.mk-workspace-admin .mk-input :is(input,select) {display:block;width:100%;margin-block:4px 12px}
+.mk-workspace-admin .mk-input input[type=checkbox] {display:inline;width:auto}
+.mk-workspace-admin button.mk-commit {background:#0759b5;color:white}
+.mk-workspace-admin [role=status] {color:var(--text);font-weight:600}
+.mk-support address {font-style:normal;margin-block:20px;user-select:text}
+.mk-support address a {color:var(--text);text-underline-offset:3px}
+#homeAdmin {max-width:100%}
+@media(max-width:600px){
+ #homeAdmin button:last-child:nth-child(3) {flex:1 1 100%}
+ #adminPanel .user-actions {justify-content:flex-start}
+ #adminTabs button {padding:8px 5px;font-size:12px}
+}
+#mkQuick [data-mk-open=btnShare] {position:relative}
+#mkQuick .mk-unread {position:absolute;right:7px;top:7px;min-width:22px;padding:3px 5px;background:#ffca47;color:#10254a;font-size:12px;line-height:16px;border-radius:16px}
+.mk-inbox-tools {display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.mk-inbox-count {font-size:13px;color:var(--text-dim)}
+.mk-cloud-row[data-unread=true] {border-left:4px solid #ffca47}

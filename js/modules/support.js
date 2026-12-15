@@ -82,6 +82,22 @@ function help(body){
   add(body,'p','Only app version, connection, offline worker and installation state are included. Nothing is sent automatically.');
   button(body,'Download diagnostics',async()=>{try{await download('Mukorob-diagnostics.json',report);}catch(e){add(body,'p',e.message);}});
 }
+function about(body){
+  add(body,'h3','About Mukorob PDF');
+  add(body,'p','Version '+document.querySelector('meta[name="mukorob-version"]').content+' · Free Testing Mode');
+  const address=add(body,'address');
+  add(address,'strong','Bradz Trading Enterprises CC');
+  add(address,'p','Registration No. CC/2015/05865');
+  add(address,'p','Banhof Street, Rehoboth, Namibia');
+  const phone=add(address,'p','Tel / WhatsApp ');
+  add(phone,'a','+264-81-467-1687').href='tel:+264814671687';
+  const chat=add(address,'a','Open WhatsApp');chat.href='https://wa.me/264814671687';
+  chat.target='_blank';chat.rel='noopener noreferrer';
+  const email=add(address,'p','Email ');
+  add(email,'a','info.btenamibia@gmail.com').href='mailto:info.btenamibia@gmail.com';
+  add(body,'p','For support, include your app version and a description of the issue. Keep passwords and private documents out of messages.');
+}
+$('homeAbout')?.addEventListener('click',()=>centre('About'));
 function centre(initial){
   if($('mkSupport'))return;
   if($('toolsMenu'))$('toolsMenu').hidden=true;
@@ -91,7 +107,7 @@ function centre(initial){
   button(head,'Close',()=>d.close());
   const nav=add(d,'nav'),body=add(d,'section');
   nav.setAttribute('aria-label','Support sections');
-  const views={Help:help,Install:installation,Downloads:downloads,Registration:registration};
+  const views={Help:help,Install:installation,Downloads:downloads,Registration:registration,About:about};
   function show(key){
     for(const item of nav.children)item.setAttribute('aria-pressed',String(item.textContent===key));
     for(const view of body.children)view.hidden=view.dataset.view!==key;

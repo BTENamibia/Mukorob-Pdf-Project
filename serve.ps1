@@ -1,5 +1,5 @@
 param([int]$Port=8787)
-$ErrorActionPreference='SilentlyContinue'
+$ErrorActionPreference='Stop'
 $root = [IO.Path]::GetFullPath((Split-Path -Parent $MyInvocation.MyCommand.Path))
 $prefix="http://127.0.0.1:$Port/"
 $listener = New-Object System.Net.HttpListener
@@ -25,19 +25,42 @@ while ($listener.IsListening) {
     if(-not (IsLocalOrigin $ctx)){ $ctx.Response.StatusCode=403; $ctx.Response.Close(); continue }
     $path=[Uri]::UnescapeDataString($ctx.Request.Url.AbsolutePath.TrimStart('/'))
 
-    if ($path -eq 'api/open') {
-      $requested=$ctx.Request.QueryString['path']
-      if([string]::IsNullOrWhiteSpace($requested)){ $ctx.Response.StatusCode=400; $ctx.Response.Close(); continue }
-      try {
-        $full=[IO.Path]::GetFullPath($requested)
-        if(-not (Test-Path -LiteralPath $full -PathType Leaf)){throw 'not found'}
-        if([IO.Path]::GetExtension($full).ToLowerInvariant() -ne '.pdf'){throw 'not a pdf'}
-        $bytes=[IO.File]::ReadAllBytes($full)
-        Send-Bytes $ctx $bytes 'application/pdf'
-        continue
-      } catch { $ctx.Response.StatusCode=404; $ctx.Response.Close(); continue }
+    if ($path -eq 'api/ready') {
+      $ctx.Response.Headers.Add('X-Mukorob-Launch','1')
+      Send-Bytes $ctx ([Text.Encoding]::ASCII.GetBytes('ready')) 'text/plain'
+      continue
     }
-
+    if ($path -eq 'api/open') {
+      $ctx.Response.Headers.Add('Cache-Control','no-store')
+      $token=$ctx.Request.Headers['X-Mukorob-Launch']
+      if ($ctx.Request.HttpMethod -ne 'POST' -or $token -cnotmatch '^[a-f0-9]{32}$' -or
+          [string]::IsNullOrEmpty($token) -or $ctx.Request.Url.Host -ne '127.0.0.1') {
+        $ctx.Response.StatusCode=403; $ctx.Response.Close(); continue
+      }
+      try {
+        $ticket=Join-Path (Join-Path $env:LOCALAPPDATA 'Mukorob PDF Launches') ($token+'.ticket')
+        if (-not [IO.File]::Exists($ticket)) { throw 'Missing launch request.' }
+        if ([IO.File]::GetLastWriteTimeUtc($ticket) -lt [DateTime]::UtcNow.AddMinutes(-30)) {
+          [IO.File]::Delete($ticket)
+          throw 'Expired launch request.'
+        }
+        $full=[IO.File]::ReadAllText($ticket)
+        [IO.File]::Delete($ticket)
+        if ([IO.Path]::GetExtension($full) -ine '.pdf') {throw 'Choose a PDF.'}
+        $stream=[IO.File]::OpenRead($full)
+        try {
+          $ctx.Response.ContentType='application/pdf'
+          $ctx.Response.Headers.Add('X-Mukorob-Name',[Uri]::EscapeDataString([IO.Path]::GetFileName($full)))
+          $ctx.Response.ContentLength64=$stream.Length
+          $stream.CopyTo($ctx.Response.OutputStream)
+        } finally { $stream.Dispose() }
+      } catch { $ctx.Response.StatusCode=404 }
+      $ctx.Response.Close()
+      continue
+    }
+    if ($ctx.Request.HttpMethod -ne 'GET' -and $ctx.Request.HttpMethod -ne 'HEAD') {
+      $ctx.Response.StatusCode=405; $ctx.Response.Close(); continue
+    }
     if ([string]::IsNullOrWhiteSpace($path)) { $path='index.html' }
     $full=[IO.Path]::GetFullPath((Join-Path $root $path))
     $rootWithSep=$root.TrimEnd([IO.Path]::DirectorySeparatorChar,[IO.Path]::AltDirectorySeparatorChar)+[IO.Path]::DirectorySeparatorChar
