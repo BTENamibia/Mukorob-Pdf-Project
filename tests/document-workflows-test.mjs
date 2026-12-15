@@ -80,3 +80,20 @@ for(const angle of [0,90,180,270]){
 }
 await assert.rejects(()=>decoratePdf(lib,filled,{numbering:true,digits:14}),/digits/);
 console.log('Bates numbering with crop offsets and four rotations passed.');
+const fileBytes=name=>fs.readFileSync(new URL('../'+name,import.meta.url));
+const shell=fileBytes('sw.js').toString();
+const sameIcon=(alias,art)=>{
+  assert.deepEqual(fileBytes(alias),fileBytes('icons/mukorob-blue-'+art+'.png'),alias);
+  assert.ok(shell.includes("'./"+alias+"'"),'Missing offline icon '+alias);
+};
+for(const suffix of ['192','512','maskable-512']){
+  for(const prefix of ['icon-','icons/icon-','icons/launcher-blue-'])sameIcon(prefix+suffix+'.png',suffix);
+}
+for(const apple of ['apple-touch-icon.png','apple-touch-icon-precomposed.png'])sameIcon(apple,'180');
+for(const icon of [...manifest.icons,...manifest.shortcuts.flatMap(s=>s.icons),...manifest.file_handlers.flatMap(h=>h.icons)]){
+  const size=icon.sizes.split('x')[0];
+  assert.equal(icon.src,'icons/launcher-blue-'+(icon.purpose==='maskable'?'maskable-':'')+size+'.png');
+}
+assert.match(fileBytes('index.html').toString(),/rel="apple-touch-icon" [^>]*href="apple-touch-icon\.png/);
+assert.match(fileBytes('android/app/build.gradle').toString(),/launcher-blue-maskable-512\.png/);
+console.log('Launcher assets match approved blue artwork on legacy, web, Apple and Android paths.');

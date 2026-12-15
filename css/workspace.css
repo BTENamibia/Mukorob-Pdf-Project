@@ -110,3 +110,36 @@
 @media(max-width:700px){
  #app:has(#emptyState:not([hidden])) #topbar :is(#btnSavedDocuments,#btnOpen,#btnCloud,#btnFullscreen,#btnShare) {display:none!important}
 }
+
+/* Account details stay legible without competing with the reader toolbar. */
+#app:has(#emptyState:not([hidden])) > #identityBar {display:none}
+#homeAccount {display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:18px;padding:14px 16px;border:1px solid var(--border);background:var(--surface);border-radius:14px}
+#homeAccount .mk-person {flex:1 1 240px;min-width:0;overflow-wrap:anywhere;line-height:1.5;color:var(--text);user-select:text}
+#homeName {font-size:17px}
+#homeUserId {font-size:14px}
+#homeRole {font-size:13px;color:var(--text-dim)}
+#homeAdmin,.directory-tools {display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#homeAdmin button,#filterUsers {min-height:44px;font:inherit;font-size:14px;color:var(--text);background:var(--surface-2);border:1px solid var(--border);border-radius:9px;padding:10px 13px}
+#homeAdmin button {font-weight:600;cursor:pointer}
+#homeAdmin #homeUsers {color:white;background:#0759b5;border-color:#0759b5}
+#homeAdmin button:is(:hover,:focus-visible) {outline:2px solid var(--accent);outline-offset:2px}
+#adminModal .modal {max-width:600px}
+#adminModal .modal-head {z-index:1}
+#adminModal.directory-only #adminPanel > :not(#userManagementSection),
+#adminModal.directory-only #userManagementSection > :not(.user-directory) {display:none}
+#adminModal.directory-only #userManagementSection {padding-top:0;border:none}
+#userListStatus {font-size:13px;line-height:1.5;color:var(--text-dim);margin:12px 0}
+#filterUsers {flex:1 1 160px;min-width:0}
+#userManagementSection :is(input,button,select) {min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+#userManagementSection .text-btn {min-height:40px}
+#adminPanel .user-row {flex-wrap:wrap;overflow-wrap:anywhere;line-height:1.45}
+#adminPanel .user-row > div:first-child {flex:1 1 180px}
+#adminPanel .user-row strong {font-size:15px}
+#adminPanel .user-row span {font-size:13px}
+#adminPanel .user-row .text-btn {white-space:normal;text-align:left}
+@media(max-width:600px){
+  #homeAccount {padding:12px;margin-top:12px}
+  #homeAdmin {width:100%}
+  #homeAdmin button {flex:1 1 auto;padding:9px 8px;font-size:13px}
+  #adminPanel :is(.user-form-grid,.permission-grid) {grid-template-columns:minmax(0,1fr)}
+}

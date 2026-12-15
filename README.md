@@ -1,4 +1,12 @@
-# Mukorob PDF v0.12.0 · Free Testing Mode
+# Mukorob PDF v0.12.1 · Free Testing Mode
+
+The dashboard shows your name, user ID and role after sign-in. Super Admins can select **Registered users** to search by name, ID or company. **Admin settings → Users & permissions** also includes management controls. The account settings gear remains available for personal settings.
+
+- **Central Super Admin** shows centrally registered profiles, including disabled accounts. Refresh retries a failed lookup. A membership lookup failure leaves account details visible.
+- **Local Super Admin** shows accounts stored on this device. Signing in centrally does not migrate local accounts or transfer local PDFs.
+- The web app and Android test build now use the blue M launcher artwork. Open the web app online and relaunch it after updating. An existing home screen shortcut can retain the previous icon. Keep your installation and browser data intact. For a native update, check signing compatibility before installing.
+
+## Mukorob PDF v0.12.0
 
 [Release and testing guide](docs/RELEASE-v0.12.0.md) · [Migration checklist](docs/continuation.md)
 

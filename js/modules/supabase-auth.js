@@ -194,9 +194,11 @@
   }
 
   async function refreshCompanies() {
-    if(!client || A.state.auth.user?.role!=='superadmin') return [];
+    const actor=A.state.auth.user;
+    if(!client || actor?.role!=='superadmin'||actor.authProvider!=='supabase')return [];
     try {
       const body=await centralRequest({action:'list_companies'});
+      if(actor!==A.state.auth.user||actor.role!=='superadmin')return [];
       const companies=body.companies||[];
       const box=document.querySelector('#companyList');
       const select=document.querySelector('#newUserCompany');
@@ -339,25 +341,71 @@
   }
 
   async function refreshCentralUsers() {
-    if (!client || A.state.auth.user?.role !== 'superadmin') return;
-    const {data,error} = await client.from('profiles').select('id,user_id,full_name,role,active,organization_members(organization_id,permissions,active,organizations:organization_id(name))').order('user_id');
-    if (error) { console.warn('[Mukorob central users]', error); return; }
-    const box=document.querySelector('#userList'); if(!box) return;
-    box.innerHTML='';
-    for(const u of (data||[])) {
-      const memberships=(u.organization_members||[]).filter(m=>m.active);
-      const orgs=memberships.map(m=>m.organizations?.name).filter(Boolean).join(', ') || 'No company assigned';
-      const perms=memberships[0]?.permissions||{};
-      const count=Object.values(perms).filter(Boolean).length;
-      const row=document.createElement('div'); row.className='user-row';
-      row.innerHTML='<div><strong>'+String(u.full_name||u.user_id).replace(/[&<>]/g,'')+'</strong><span>'+String(u.user_id).replace(/[&<>]/g,'')+' · '+(u.role==='superadmin'?'Super Admin':count+' permissions')+' · '+String(orgs).replace(/[&<>]/g,'')+(u.active?'':' · DISABLED')+'</span></div>';
-      for(const m of memberships){
-        const button=document.createElement('button');button.type='button';button.textContent='Workspace permissions — '+(m.organizations?.name||m.organization_id);
-        button.onclick=()=>workspacePermissions(u,m).catch(e=>A.toast(e.message));
-        row.append(button);
+    if(A.state.auth.user?.authProvider==='supabase')await A.renderUserList();
+  }
+
+  // Profiles and memberships both reference auth.users, not one another.
+  // Keep both reads under the signed-in user's existing row-level policies.
+  async function loadDirectory(current){
+    const actor=A.state.auth.user;
+    if(!client||actor?.role!=='superadmin'||actor.authProvider!=='supabase'||!actor.authUserId)
+      throw Error('Central Super Admin required.');
+    const {data:auth,error}=await client.auth.getUser();
+    if(error||auth?.user?.id!==actor.authUserId||!current())throw Error('Account changed.');
+    const rows=document.createDocumentFragment();
+    let warning='';
+    const size=100;
+    for(let start=0;current();start+=size){
+      const page=await client.from('profiles').select('id,user_id,full_name,role,active')
+        .order('user_id').order('id').range(start,start+size-1);
+      if(!current())break;
+      if(page.error||!page.data)throw Error('Directory unavailable.');
+      if(!page.data.length)break;
+      const memberships=new Map();
+      try{
+        const ids=page.data.map(u=>u.id);
+        for(let offset=0;current();offset+=size){
+          const group=await client.from('organization_members')
+            .select('user_id,organization_id,permissions,organizations:organization_id(name)')
+            .in('user_id',ids).eq('active',true).order('user_id').order('organization_id')
+            .range(offset,offset+size-1);
+          if(group.error||!group.data)throw Error('Company information unavailable.');
+          for(const m of group.data){
+            if(!memberships.has(m.user_id))memberships.set(m.user_id,[]);
+            memberships.get(m.user_id).push(m);
+          }
+          if(group.data.length<size)break;
+        }
+      }catch{
+        memberships.clear();
+        warning=' · Some company details are unavailable. Select Refresh to retry.';
       }
-      box.appendChild(row);
+      if(!current())break;
+      for(const u of page.data){
+        const entries=memberships.get(u.id)||[];
+        const orgs=entries.map(m=>m.organizations?.name).filter(Boolean).join(', ');
+        const role=u.role==='superadmin'?'Super Admin':u.role==='org_admin'?'Company Administrator':'Staff';
+        const row=document.createElement('div');row.className='user-row';
+        const detail=document.createElement('div');
+        const name=document.createElement('strong');name.textContent=u.full_name||u.user_id;
+        const id=document.createElement('span');id.textContent='User ID · '+u.user_id;
+        const info=document.createElement('span');
+        info.textContent=[role,u.active?'Active':'Disabled',orgs||(
+          warning||entries.length?'Company unavailable':'No active company')].join(' · ');
+        detail.append(name,id,info);row.append(detail);
+        if(!document.querySelector('#adminModal').classList.contains('directory-only')){
+          for(const m of entries){
+            const b=document.createElement('button');b.type='button';b.className='text-btn';
+            b.textContent='Workspace permissions — '+(m.organizations?.name||'Company');
+            b.onclick=()=>workspacePermissions(u,m).catch(e=>A.toast(e.message));
+            row.append(b);
+          }
+        }
+        rows.append(row);
+      }
+      if(page.data.length<size)break;
     }
+    return {rows,warning};
   }
 
   async function provisionUser() {
@@ -546,24 +594,13 @@
     check.onclick=()=>run(false);reconnect.onclick=()=>run(true);close.onclick=()=>d.close();d.onclose=()=>d.remove();document.body.append(d);d.showModal();
   }
   document.querySelector('#btnAccountSettings')?.addEventListener('click',openAccountSettings);
-  window.MukorobSupabase = {get client(){return client;}, centralLogin, centralLogout, restoreCentral, provisionUser, refreshCentralUsers};
+  window.MukorobSupabase = {get client(){return client;}, centralLogin, centralLogout, restoreCentral, provisionUser, refreshCentralUsers, loadDirectory};
 
   const boot = async () => {
     try { await initSupabase(); } catch (e) { console.error('[Mukorob Supabase] client load failed', e); return; }
     interceptUI();
     await restoreCentral();
     interceptUI();
-    refreshCentralUsers();
-    refreshCompanies();
-    const userList=document.querySelector('#userList');
-    if(userList && !userList.dataset.centralObserver){
-      userList.dataset.centralObserver='1';
-      const observer=new MutationObserver(()=>{
-        if(observer._busy || A.state.auth.user?.role!=='superadmin') return;
-        clearTimeout(observer._timer); observer._timer=setTimeout(()=>{ observer._busy=true; refreshCentralUsers().finally(()=>observer._busy=false); },300);
-      });
-      observer.observe(userList,{childList:true});
-    }
     if (!A.state.auth.user) {
       const modal=document.querySelector('#authModal');
       if (modal) modal.hidden=false;
