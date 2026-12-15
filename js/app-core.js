@@ -1551,7 +1551,11 @@ function hexToBytes(hex) {
 }
 
 function wireAdminUI() {
-  $('#btnAdmin').addEventListener('click', openAdmin);
+  $('#btnAdmin').addEventListener('click', () => openAdmin());
+  $('#homeSettings').addEventListener('click', () => openAdmin());
+  $('#homeUsers').addEventListener('click', () => openAdmin(true));
+  $('#refreshUsers').addEventListener('click', renderUserList);
+  $('#filterUsers').addEventListener('input', filterUserList);
   $('#btnAdminClose').addEventListener('click', () => ($('#adminModal').hidden = true));
 
   const bindBrandUpload = (buttonId, inputId, previewId) => {
@@ -1665,17 +1669,28 @@ function wireAdminUI() {
   });
 }
 
-function openAdmin() {
+function openAdmin(directoryOnly=false) {
   if (!state.auth.user || state.auth.user.role !== 'superadmin') {
     toast('Sign in as Super Admin to open this panel.');
     return;
   }
-  $('#adminModal').hidden = false;
+  const modal=$('#adminModal');
+  modal.classList.toggle('directory-only',directoryOnly);
+  $('#adminTitle').textContent=directoryOnly?'Registered users':'Admin settings';
+  $('#filterUsers').value='';
+  modal.hidden=false;
   showAdminPanel();
+  modal.querySelector('.modal').scrollTop=0;
+  $('#btnAdminClose').focus({preventScroll:true});
 }
 function showAdminPanel() {
   $('#adminPanel').hidden = false;
+  renderUserList();
+  if($('#adminModal').classList.contains('directory-only'))return;
   populateAdminForm();
+  renderPermissionChecks();
+  renderAuditList();
+  if(state.auth.user?.authProvider==='supabase')window.MukorobRefreshCompanies?.();
 }
 function populateAdminForm() {
   const s = state.settings;
@@ -2138,6 +2153,7 @@ async function restoreSession(){
   try{
     const raw=localStorage.getItem(MUKOROB_SESSION_KEY); if(!raw)return false;
     const s=JSON.parse(raw), user=await getUser(s.id);
+    if(state.auth.user?.authProvider==='supabase')return true;
     if(!user || user.disabled)return false;
     state.auth.session=s.token; state.auth.user=user;
     await migrateLegacyOwnerData(user);
@@ -2162,12 +2178,32 @@ function showAuth(view){
   $('#loginView').hidden=view!=='login'; $('#forgotView').hidden=view!=='forgot'; $('#bootstrapView').hidden=view!=='bootstrap';
   if(view==='login') setTimeout(()=>$('#loginUser').focus(),50);
 }
+let displayedAccount=null;
+window.addEventListener('mukorob:auth-changed',updateAuthUI);
 function updateAuthUI(){
   const u=state.auth.user;
   const displayName=u ? (u.role==='superadmin' ? (u.fullName || 'Super Admin') : (u.fullName || u.id)) : '';
   const company=u?.organizationName || '';
   const workspaceCompany=company.replace(/\s+CC$/i,'').replace(/\s+\(Pty\)\s+Ltd\.?$/i,'');
   const roleLabel=u?.role==='superadmin'?(u.authProvider==='supabase'?'Central Super Admin':'Local Super Admin'):displayName;
+  const superAdmin=u?.role==='superadmin';
+  const account=u ? JSON.stringify([u.authProvider,u.authUserId,u.id,u.role]) : null;
+  if(displayedAccount!==account){
+    displayedAccount=account;
+    $('#adminModal').hidden=true;
+    for(const selector of ['#userList','#companyList','#userListStatus','#auditList','#recentEmptyList','#panelRecent']){
+      $(selector).replaceChildren();
+    }
+    $('#filterUsers').value='';
+    $('#newUserCompany')?.replaceChildren();
+    resetUserForm();
+  }
+  $('#homeAccount').hidden=!u;
+  $('#homeName').textContent=u?.fullName||u?.id||'';
+  $('#homeUserId').textContent=u?.id ? 'User ID · '+u.id : '';
+  const role=superAdmin?roleLabel:(u?.role==='org_admin'?'Company Administrator':'Staff');
+  $('#homeRole').textContent=u?[role,company].filter(Boolean).join(' · '):'';
+  $('#homeAdmin').hidden=!superAdmin;
   $('#currentUserBadge').textContent=roleLabel;
   if($('#toolActivateCentral')) $('#toolActivateCentral').hidden=!u||u.role!=='superadmin'||u.authProvider==='supabase';
   $('#currentUserBadge').hidden=!u;
@@ -2179,7 +2215,7 @@ function updateAuthUI(){
   if($('#toolAdmin')) $('#toolAdmin').hidden=!u || u.role!=='superadmin';
   const bar=$('#identityBar');
   if(bar){
-    $('#identityUser').textContent=u ? (u.role==='superadmin' ? roleLabel+' · '+displayName : displayName+' · '+u.id) : '';
+    $('#identityUser').textContent=u ? [displayName,u.id].filter(Boolean).join(' · ') : '';
     $('#identityCompany').textContent=u?.role==='superadmin' && u.authProvider!=='supabase'
       ? 'LOCAL ONLY — Activate central account for Windows, Android & Web'
       : (workspaceCompany ? workspaceCompany+' - Internal Workplace' : (u ? 'Mukorob Internal Workplace' : ''));
@@ -2217,6 +2253,7 @@ async function consumePendingLaunchFiles() {
 
 async function initMukorobAuth(){
   const count=await userCount();
+  if(state.auth.user?.authProvider==='supabase')return;
   if(count===0){
     // A fresh Windows/Android installation must not create a second, device-local
     // Super Admin. Only the original owner may activate their single central
@@ -2228,7 +2265,7 @@ async function initMukorobAuth(){
     }
   }
   else if(await restoreSession()){ $('#authModal').hidden=true; updateAuthUI(); await renderRecentList(); await consumePendingLaunchFiles(); }
-  else { showAuth('login'); updateAuthUI(); }
+  else if(!state.auth.user) { showAuth('login'); updateAuthUI(); }
 }
 
 function renderPermissionChecks(existing=defaultStaffPermissions()){
@@ -2239,15 +2276,59 @@ function renderPermissionChecks(existing=defaultStaffPermissions()){
     box.appendChild(lab);
   });
 }
+let directoryRequest=0;
+function filterUserList(){
+  const box=$('#userList');
+  if(!box.dataset.source)return;
+  const query=$('#filterUsers').value.trim().toLowerCase();
+  let shown=0;
+  for(const row of box.children){
+    row.hidden=!row.firstElementChild.textContent.toLowerCase().includes(query);
+    if(!row.hidden)shown++;
+  }
+  const total=box.childElementCount;
+  $('#userListStatus').textContent=box.dataset.source+' · '+(query?shown+' of ':'')+total+
+    (total===1?' account':' accounts')+(box.dataset.warning||'');
+}
 async function renderUserList(){
-  const box=$('#userList'); if(!box)return; const users=await MukorobDB.getAll('users'); box.innerHTML='';
+  const actor=state.auth.user;
+  if(actor?.role!=='superadmin'||$('#adminModal').hidden)return;
+  const central=actor.authProvider==='supabase';
+  const request=++directoryRequest;
+  const current=()=>request===directoryRequest && state.auth.user===actor &&
+    actor.role==='superadmin' && !$('#adminModal').hidden;
+  const box=$('#userList'),status=$('#userListStatus');
+  box.replaceChildren();
+  delete box.dataset.source;
+  status.textContent=central?'Loading central accounts…':'Loading accounts on this device…';
+  try{
+    if(central){
+      const result=await window.MukorobSupabase.loadDirectory(current);
+      if(!current())return;
+      box.append(result.rows);
+      box.dataset.warning=result.warning;
+    }else{
+      const users=await MukorobDB.getAll('users');
+      if(!current())return;
+      renderLocalUsers(users,box);
+      box.dataset.warning=' · Sign in as Central Super Admin to see central accounts.';
+    }
+    box.dataset.source=central?'Central directory':'This device only';
+    filterUserList();
+  }catch(error){
+    if(!current())return;
+    box.replaceChildren();
+    status.textContent=central?'Could not load central accounts. Check your connection and sign-in, then select Refresh.':'Could not load accounts on this device. Select Refresh to retry.';
+  }
+}
+function renderLocalUsers(users,box){
   users.sort((a,b)=>a.role==='superadmin'?-1:b.role==='superadmin'?1:a.id.localeCompare(b.id));
   users.forEach(u=>{
     const row=document.createElement('div'); row.className='user-row';
     const perms=Object.values(u.permissions||{}).filter(Boolean).length;
     row.innerHTML=`<div><strong>${escapeHtml(u.fullName||u.id)}</strong><span>${escapeHtml(u.id)} · ${u.role==='superadmin'?'Super Admin':perms+' permissions'}${u.disabled?' · DISABLED':''}</span></div>`;
     const actions=document.createElement('div'); actions.className='user-actions';
-    if(u.role!=='superadmin'){
+    if(u.role!=='superadmin'&&!$('#adminModal').classList.contains('directory-only')){
       const edit=document.createElement('button'); edit.className='text-btn'; edit.textContent='Permissions'; edit.onclick=()=>beginEditUser(u.id);
       const reset=document.createElement('button'); reset.className='text-btn'; reset.textContent='Reset password'; reset.onclick=()=>adminResetUser(u.id);
       const toggle=document.createElement('button'); toggle.className='text-btn'; toggle.textContent=u.disabled?'Enable':'Disable'; toggle.onclick=()=>toggleUser(u.id);
@@ -2303,7 +2384,10 @@ async function exportAuditCsv() {
 }
 async function renderAuditList() {
   const box=$('#auditList'); if(!box || !state.auth.user || state.auth.user.role!=='superadmin') return;
-  const rows=await getAuditLog(100); box.innerHTML='';
+  const actor=state.auth.user;
+  const rows=await getAuditLog(100);
+  if(actor!==state.auth.user||actor.role!=='superadmin')return;
+  box.innerHTML='';
   if(!rows.length){box.innerHTML='<div class="empty-panel">No audit activity yet.</div>';return;}
   rows.forEach(r=>{
     const el=document.createElement('div'); el.className='audit-row';
@@ -2588,9 +2672,6 @@ window.addEventListener('DOMContentLoaded',()=>{
   $('#btnExportAudit').addEventListener('click',exportAuditCsv);
 
   renderPermissionChecks();
-  // Populate admin user management whenever Super Admin opens the panel.
-  const oldShowAdminPanel=showAdminPanel;
-  showAdminPanel=function(){oldShowAdminPanel();renderPermissionChecks();renderUserList();renderAuditList();};
   updateAuthUI();
   checkAccessGate();
 });
@@ -2656,7 +2737,7 @@ window.addEventListener('DOMContentLoaded',()=>{
 
 /* v0.7 module bridge: expose the stable application surface to ES modules. */
 window.MukorobApp = {
-  state, $, $, toast, requirePermission, hasPermission, currentUserId, db: MukorobDB,
+  state, $, renderUserList, toast, requirePermission, hasPermission, currentUserId, db: MukorobDB,
   openFile, closeDocument, restoreDraftSource, renderPage, setScale, fitWidth, fitPage, drawAnnotationsForPage, persistAnnotations,
   saveBytesAs, buildWorkingPdfBytes, hasWorkingEdits, writeAudit, loadSettings,
   saveSettings, applySettings, updateZoomControls, buildThumbnails, highlightCurrentThumb,
