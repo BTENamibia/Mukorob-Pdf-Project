@@ -1,5 +1,5 @@
 import {A,el,field,download} from './suite.js';
-import {protect,certify,verify,rewrite,archivePDF,snapshots} from './precision.js';
+import {protect,certify,verify,rewrite,archivePDF,snapshots,taggedReadingCopy} from './precision.js';
 export function certificateForm({body,btn,status,ensure},source,name){
   el(body,'h4','Sign with a certificate');
   el(body,'p','Use your own PKCS#12 digital ID. Its private key and password stay on this device. Review the exact PDF first. A basic PAdES signature uses the local clock. Trust, authority and revocation must be checked separately.','muted');
@@ -69,7 +69,9 @@ export function access(ui,original,base,pagesOf){
     current();output.replaceChildren();
     const {info,metadata}=await original.getMetadata();current();
     el(output,'p','Title · '+(info.Title||metadata?.get('dc:title')||'Missing'));
-    el(output,'p','Language · '+((await original.getMarkInfo())?.Language||original._pdfInfo?.lang||'Check manually'));
+    let language='';
+    try{language=(await PDFLib.PDFDocument.load(await original.getData(),{updateMetadata:false})).catalog.get(PDFLib.PDFName.of('Lang'))?.decodeText();}catch{}
+    el(output,'p','Language · '+(language||'Missing or unavailable'));
     const {pageIndices}=await import('./document-engine.mjs');
     const indices=pageIndices(range.value,original.numPages);
     if(indices.length>100)throw Error('Inspect up to 100 pages at once.');
@@ -97,6 +99,13 @@ export function access(ui,original,base,pagesOf){
     allow();await download('<!doctype html>'+doc.documentElement.outerHTML,base+' reading.html','text/html');
     status.textContent='Text reading copy prepared. Check the order of columns and tables.';
   });
+  btn(body,'Save tagged reading PDF',async()=>{
+    allow();const lang=language.value;
+    if(!/^[a-z]{2,3}(-[a-z0-9]{2,8})*$/i.test(lang))throw Error('Choose a language code such as en.');
+    const bytes=await taggedReadingCopy(PDFLib,await pagesOf(original,range.value),base,lang);
+    allow();await A.saveBytesAs(bytes,base+' reading.pdf');
+  });
+  el(body,'p','Reading copies reflow the text. Check images and tables against the source. This is not PDF/UA certification.','muted');
   el(body,'h4','Archive a visual copy');
   el(body,'p','PDF/A-2b output renders each page as an image. Search, interactive fields, tags and digital signatures are lost. Keep the original and validate the archive with veraPDF.','muted');
   btn(body,'Save PDF/A-2b copy',async()=>{

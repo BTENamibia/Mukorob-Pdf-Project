@@ -42,7 +42,7 @@ export async function salesPDF(doc,receipt){
     text(38,y,'Invoicing and payments',15,bold);y-=24;
     note('Totals by currency for issued invoices and recorded payments.');y-=26;
     for(const r of doc.rows){
-      space(158);text(38,y,r.currency+'  /  '+r.invoices+' invoices',12,bold,accent);y-=26;
+      space(158);text(38,y,r.currency+'  /  '+r.invoices+(Number(r.invoices)===1?' invoice':' invoices'),12,bold,accent);y-=26;
       for(const key of ['Billed','Paid','Outstanding','Overdue']){
         text(38,y,key);text(550,y,money(r[key.toLowerCase()],r.currency),11,bold,ink,true);y-=22;
       }y-=15;

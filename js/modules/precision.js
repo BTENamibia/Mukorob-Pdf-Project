@@ -137,3 +137,61 @@ export async function* snapshots(pdf,indices,ensure){
     yield {width:bounds.width,height:bounds.height,bytes:new Uint8Array(await blob.arrayBuffer())};
   }
 }
+
+// Reflow extracted paragraphs in explicit reading order. This is a reading
+// companion, never an assertion of PDF/UA conformance for the source file.
+export async function taggedReadingCopy(L,pages,title,lang){
+  const out=await L.PDFDocument.create(),ctx=out.context,N=L.PDFName.of;
+  const regular=await out.embedFont(L.StandardFonts.Helvetica),bold=await out.embedFont(L.StandardFonts.HelveticaBold);
+  const root=ctx.obj({Type:'StructTreeRoot'}),rootRef=ctx.register(root);
+  const container=ctx.obj({Type:'StructElem',S:'Document',P:rootRef}),parent=ctx.register(container);
+  const sections=[],tree=[];
+  root.set(N('K'),parent);
+  out.catalog.set(N('StructTreeRoot'),rootRef);
+  out.catalog.set(N('MarkInfo'),ctx.obj({Marked:true}));
+  out.catalog.set(N('Lang'),L.PDFString.of(lang));
+  out.catalog.set(N('ViewerPreferences'),ctx.obj({DisplayDocTitle:true}));
+  out.setTitle(title);
+  let p,y,refs;
+  function next(){
+    const i=out.getPageCount();refs=ctx.obj([]);
+    p=out.addPage([595,842]);y=780;
+    p.node.set(N('StructParents'),L.PDFNumber.of(i));p.node.set(N('Tabs'),N('S'));
+    tree.push(i,refs);
+  }
+  next();
+  function block(value,tag){
+    const font=tag==='P'?regular:bold,size=tag==='H1'?21:tag==='H2'?16:12;
+    const words=value.trim().split(/\s+/).filter(Boolean);
+    const lines=[];let line='';
+    for(const word of words){
+      if(line&&font.widthOfTextAtSize(line+' '+word,size)>490){lines.push(line);line='';}
+      if(line)line+=' ';
+      for(const char of word){
+        if(font.widthOfTextAtSize(line+char,size)>490){lines.push(line);line='';}
+        line+=char;
+      }
+    }
+    if(line)lines.push(line);
+    while(lines.length){
+      if(y<64)next();
+      const mcid=refs.size(),slice=lines.splice(0,Math.max(1,Math.floor((y-48)/(size*1.45))));
+      const element=ctx.register(ctx.obj({Type:'StructElem',S:tag,P:parent,Pg:p.ref,K:mcid}));
+      refs.push(element);sections.push(element);
+      p.pushOperators(L.PDFOperator.of('BDC',[N(tag),ctx.obj({MCID:mcid})]));
+      for(const s of slice){p.drawText(s,{font,size,x:52,y});y-=size*1.45;}
+      p.pushOperators(L.PDFOperator.of('EMC',[]));y-=7;
+    }
+  }
+  try{
+    block(title,'H1');
+    for(const item of pages){
+      block('Page '+item.page,'H2');
+      for(const line of (item.text||'No text layer. Review the source PDF.').split('\n'))block(line,'P');
+    }
+  }catch(e){if(/WinAnsi/.test(e.message))throw Error('Use the HTML reading copy for this language.');throw e;}
+  container.set(N('K'),ctx.obj(sections));
+  root.set(N('ParentTree'),ctx.register(ctx.obj({Nums:tree})));
+  root.set(N('ParentTreeNextKey'),L.PDFNumber.of(out.getPageCount()));
+  return out.save();
+}

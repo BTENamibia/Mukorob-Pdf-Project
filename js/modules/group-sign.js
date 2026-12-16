@@ -113,6 +113,16 @@ entry.onclick=async()=>{
         await rpc('sign',{id,digest:env.digest,signature:sig?.value,initials:initials?.value,consent:true});
         await review(id);
       },'primary');
+      if(A.hasPermission('download')){
+        const option=btn(sign,'Use my digital certificate',async()=>{
+          option.remove();
+          hint(sign,'Create your own signed copy of the original. Return the copy via Share if requested. The group tracks typed consent separately.');
+          certificateForm({...ui,body:sign},async()=>{
+            if(seen.size!==doc.numPages)throw Error('Review each page first.');
+            await rpc('read',{id});return new Uint8Array(await load());
+          },env.name.replace(/\.pdf$/i,'')+' signed by me.pdf');
+        });
+      }
       async function draw(n){
         ensure();const p=await doc.getPage(n),raw=p.getViewport({scale:1});
         const viewport=p.getViewport({scale:Math.min(2,2000/Math.max(raw.width,raw.height))});

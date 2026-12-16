@@ -131,7 +131,8 @@
     const a=window.MukorobApp?.state;
     return a?.pdfDoc||a?.pendingLaunchFiles?.length||a?.auth?.user?.authProvider==='offline'||
       !!document.querySelector('dialog[open],.modal-backdrop:not([hidden]),#accessGate:not([hidden]),#btnLogin:disabled')||
-      !!document.querySelector('#loginUser')?.value||!!document.querySelector('#loginPassword')?.value||
+      (!!document.querySelector('#authModal:not([hidden])')&&
+        (!!document.querySelector('#loginUser')?.value||!!document.querySelector('#loginPassword')?.value))||
       ['INPUT','TEXTAREA'].includes(document.activeElement?.tagName)&&document.activeElement?.id!=='loginUser';
   }
   async function offer(v){

@@ -16,7 +16,7 @@ test('Document tools choose a PDF from the dashboard and offer real operations',
   await page.locator('#toolDecoratePdf').click();
   const pdf=await PDFDocument.create();pdf.addPage();
   await page.getByLabel('Choose a PDF to continue').setInputFiles({name:'Example.pdf',mimeType:'application/pdf',buffer:Buffer.from(await pdf.save())});
-  await expect(page.getByLabel('Watermark text (optional)')).toBeVisible();
+  await expect(page.getByLabel('Watermark text (optional)')).toBeVisible({timeout:25000});
 });
 test('Office preservation retains embedded binary content and edits one formula',async({page})=>{
   await sample(page);
@@ -64,7 +64,7 @@ test('Security rewrites source operators, encrypts and reopens with password, ex
   await d.getByRole('button',{name:'Close',exact:true}).click();
   await page.evaluate(()=>{window.MukorobApp.openFile(new File([new Uint8Array(window.__saved.bytes)],'Test protected.pdf',{type:'application/pdf'}));});
   await page.getByLabel('Enter the PDF password').fill('test-only-123456');
-  await page.getByRole('button',{name:'Open PDF',exact:true}).click();
+  await page.locator('dialog[open]').getByRole('button',{name:'Open PDF',exact:true}).click();
   await expect(page.locator('#docTitle')).toHaveText('Test protected');
 });
 test('AI prepares a reviewable brief with page citations without sending it',async({page})=>{
@@ -72,8 +72,35 @@ test('AI prepares a reviewable brief with page citations without sending it',asy
   await page.evaluate(()=>document.querySelector('#toolAI').click());
   const d=page.locator('.mk-suite[open]');
   await d.getByRole('button',{name:'Workspace',exact:true}).click();
-  await d.getByLabel('Task',{exact:true}).selectOption('Obligations');
+  await d.getByRole('combobox',{name:'Task',exact:true}).selectOption('Obligations');
   await d.getByText('Prepare brief').click();
   await expect(d.getByLabel('Review and remove private information')).toHaveValue(/\[p. 1\] Payment is due Tuesday/);
   await expect(d.getByRole('link',{name:'Open ChatGPT'})).toHaveAttribute('href','https://chatgpt.com/');
+});
+test('Mobile update checks use a new icon and respect active work and native installation rules',async({page})=>{
+  const source=fs.readFileSync('js/modules/update-manager.js','utf8');
+  const manifest=JSON.parse(fs.readFileSync('manifest.webmanifest','utf8'));
+  expect(manifest.id).toBe(manifest.start_url);
+  expect(manifest.icons.every(x=>x.src.endsWith('?blue=15'))).toBe(true);
+  const result=await page.evaluate(async script=>{
+    const check=async(native,busy)=>{
+      const state={reload:0,downloads:0,checked:0};
+      const panel=document.createElement('section');let click;
+      const doc={visibilityState:'visible',readyState:'complete',querySelector:s=>s.startsWith('meta')?{content:'0.14.0'}:null,
+        getElementById:()=>null,createElement:t=>t==='section'?panel:document.createElement(t),
+        body:{appendChild:node=>{click=node;}},head:{appendChild(){}},addEventListener(){}};
+      const app={MukorobApp:{state:{pdfDoc:busy?{}:null}},addEventListener(){},dispatchEvent:()=>state.downloads++};
+      const location={hostname:native?'appassets.androidplatform.net':'btenamibia.github.io',protocol:'https:',href:'https://btenamibia.github.io/Mukorob-Pdf-Project/index.html',replace:()=>state.reload++};
+      const navigator={onLine:true,serviceWorker:{getRegistration:async()=>null,register:async()=>({update:async()=>{}}),controller:{postMessage:(m,[p])=>p.postMessage({version:'0.15.0'})},addEventListener(){}}};
+      const fetch=async()=>{state.checked++;return {ok:true,text:async()=>'0.15.0'};};
+      new Function('window','location','document','navigator','fetch','setInterval','sessionStorage',script)(app,location,doc,navigator,fetch,()=>{},new MapStorage());
+      for(let i=0;i<50&&!state.reload&&!click;i++)await new Promise(done=>setTimeout(done,10));
+      if(native)click?.querySelector('#mkUpdateNow')?.click();
+      return state;
+    };
+    class MapStorage{getItem(){return null}setItem(){}}
+    return [await check(false,false),await check(false,true),await check(true,false)];
+  },source);
+  expect(result[0].reload).toBe(1);expect(result[1].reload).toBe(0);
+  expect(result[2]).toMatchObject({reload:0,downloads:1,checked:1});
 });

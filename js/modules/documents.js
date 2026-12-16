@@ -231,5 +231,7 @@ export function documents(start){
   if(!A.hasPermission('edit')){d.close();A.toast('Open a PDF to check accessibility or sign.');return;}
   if(start==='layout')layout();else office();
 }
-A.$('#toolOffice').onclick=()=>{A.$('#toolsMenu').hidden=true;documents();};
-A.$('#homeDocuments').onclick=documents;
+document.querySelector('#toolOffice')?.addEventListener('click',()=>{
+  document.querySelector('#toolsMenu').hidden=true;documents();
+});
+document.querySelector('#homeDocuments')?.addEventListener('click',()=>documents());

@@ -1,4 +1,14 @@
-# Mukorob PDF v0.14.0 · Free Testing Mode
+# Mukorob PDF v0.15.0 · Free Testing Mode
+
+[Conversion, signing, mobile updates and testing guide](docs/RELEASE-0.15.0.md)
+
+- Export Bradz-branded quotations, invoices, receipts and reports.
+- Edit modern Office copies, convert legacy files locally on Windows with LibreOffice, and export visual Word and PowerPoint copies.
+- Rewrite supported PDF text, encrypt copies, sign with digital IDs, inspect accessibility and make reading or archival copies.
+- Review page citations in Mukorob AI and choose which text to share with ChatGPT.
+- Refresh mobile launcher icons and check for updates while protecting work in progress.
+
+## Mukorob PDF v0.14.0 · Free Testing Mode
 
 [Setup and testing guide](docs/RELEASE-0.14.0.md)
 
