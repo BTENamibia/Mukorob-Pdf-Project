@@ -40,7 +40,7 @@ function registration(body){
   });
 }
 function installation(body){
-  add(body,'h3','Install Mukorob PDF');
+  add(body,'h3','Install Mukorob App');
   if(matchMedia('(display-mode: standalone)').matches||navigator.standalone){
     add(body,'p','You’re already using the installed web app.');
   }else{
@@ -76,14 +76,14 @@ function help(body){
     empty.hidden=rows.some(row=>!row.hidden);
   };
   add(body,'h4','Support report');
-  const report={app:'Mukorob PDF',version:window.MukorobTestHooks?.version||'unknown',
+  const report={app:'Mukorob App',version:window.MukorobTestHooks?.version||'unknown',
     online:navigator.onLine,offlineWorker:!!navigator.serviceWorker?.controller,
     installed:matchMedia('(display-mode: standalone)').matches||!!navigator.standalone};
   add(body,'p','Only app version, connection, offline worker and installation state are included. Nothing is sent automatically.');
   button(body,'Download diagnostics',async()=>{try{await download('Mukorob-diagnostics.json',report);}catch(e){add(body,'p',e.message);}});
 }
 function about(body){
-  add(body,'h3','About Mukorob PDF');
+  add(body,'h3','About Mukorob App');
   add(body,'p','Version '+document.querySelector('meta[name="mukorob-version"]').content+' · Free Testing Mode');
   const address=add(body,'address');
   add(address,'strong','Bradz Trading Enterprises CC');
@@ -103,7 +103,7 @@ function centre(initial){
   if($('toolsMenu'))$('toolsMenu').hidden=true;
   const d=add(document.body,'dialog');d.id='mkSupport';d.className='mk-signing-dialog mk-support';
   d.setAttribute('aria-label','Support Centre');
-  const head=add(d,'header');add(head,'strong','Mukorob PDF · Support Centre');
+  const head=add(d,'header');add(head,'strong','Mukorob App · Support Centre');
   button(head,'Close',()=>d.close());
   const nav=add(d,'nav'),body=add(d,'section');
   nav.setAttribute('aria-label','Support sections');
@@ -166,7 +166,7 @@ function downloads(body){
   add(body,'h3','Download Centre');
   const version=document.querySelector('meta[name=mukorob-version]').content;
   add(body,'p','This device · v'+version+' · Free Testing Mode');
-  add(body,'p','Mobile icon still white? Open this release online, then pin the blue Mukorob icon from your browser. iPhone shortcuts keep their original artwork. Keep your existing installation and its data until you have verified the replacement.');
+  add(body,'p','If your shortcut still shows the previous name or icon, open the updated website and add a home screen shortcut named Mukorob App. Keep your existing installation and its data until you have verified the replacement.');
   const latest=window.MukorobUpdate?.latestVersion;
   const target=latest&&/^\d+\.\d+\.\d+$/.test(latest)?latest:version;
   link(body,'Open the web app','https://btenamibia.github.io/Mukorob-Pdf-Project/');

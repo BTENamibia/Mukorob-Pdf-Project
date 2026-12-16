@@ -1,4 +1,4 @@
-/* Mukorob PDF v0.7.1 — encrypted local-data backup and browser migration. */
+/* Mukorob App v0.7.1 — encrypted local-data backup and browser migration. */
 (() => {
   const APP = () => window.MukorobApp;
   const DB = () => APP().db;
@@ -73,7 +73,7 @@
     if(!document.querySelector('#mkMigrationBtn')){const b=document.createElement('button');b.id='mkMigrationBtn';b.className='icon-btn';b.title='Backup & migration';b.textContent='⇅';const admin=document.querySelector('#btnAdmin');admin?.parentElement?.insertBefore(b,admin);b.onclick=()=>{if(APP()?.state?.auth?.user?.role==='superadmin'){q('#mkMigrationPanel').hidden=!q('#mkMigrationPanel').hidden;}else APP()?.toast?.('Sign in as Super Admin to use backup and migration.');};}
     if(!document.querySelector('#mkMigrationPanel')){const p=document.createElement('section');p.id='mkMigrationPanel';p.hidden=true;p.innerHTML=`<h3>Backup &amp; Migration</h3><p>Encrypted Mukorob local-data backup for safe browser migration. The active browser session token is never exported.</p><label>Backup password</label><input id="mkBackupPassword" type="password" autocomplete="new-password" placeholder="At least 12 characters"><div class="mk-row"><button class="mk-primary" id="mkCreateBackup">Create encrypted backup</button><button id="mkVerify">Verify backup</button><button id="mkChooseRestore">Restore backup</button><button id="mkMigrationClose">Close</button></div><input id="mkRestoreFile" type="file" accept="application/json,.json" hidden><div id="mkMigrationStatus" aria-live="polite"></div>`;document.body.appendChild(p);
       q('#mkMigrationClose').onclick=()=>{p.hidden=true;q('#mkBackupPassword').value='';};
-      q('#mkCreateBackup').onclick=async()=>{const st=q('#mkMigrationStatus');try{const text=await createBackup(q('#mkBackupPassword').value);const saved=await download(text,`Mukorob-PDF-Backup-${new Date().toISOString().replace(/[:.]/g,'-')}.mkb.json`);st.textContent=saved===false?'Save cancelled.':'Encrypted backup created. Store it securely outside the browser.';}catch(e){st.textContent=e.message;}};
+      q('#mkCreateBackup').onclick=async()=>{const st=q('#mkMigrationStatus');try{const text=await createBackup(q('#mkBackupPassword').value);const saved=await download(text,`Mukorob-App-Backup-${new Date().toISOString().replace(/[:.]/g,'-')}.mkb.json`);st.textContent=saved===false?'Save cancelled.':'Encrypted backup created. Store it securely outside the browser.';}catch(e){st.textContent=e.message;}};
       const verify=document.createElement('input');
       verify.type='file';verify.hidden=true;verify.accept='.json';verify.id='mkVerifyFile';p.append(verify);
       q('#mkVerify').onclick=()=>verify.click();

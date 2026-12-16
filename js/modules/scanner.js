@@ -1,4 +1,4 @@
-/* Mukorob PDF mobile document scanner.
+/* Mukorob App mobile document scanner.
    Camera capture stays on-device. No image is uploaded to Supabase. */
 (() => {
   const A = window.MukorobApp;
@@ -145,7 +145,7 @@
   }
 
   async function makePdfBytes() {
-    if(!window.PDFLib?.PDFDocument)throw new Error('The PDF engine is not ready. Reload Mukorob PDF and try again.');
+    if(!window.PDFLib?.PDFDocument)throw new Error('The PDF engine is not ready. Reload Mukorob App and try again.');
     const doc=await PDFLib.PDFDocument.create();
     const margin=Number(view.crop.value)/100;
     for(const item of pages){
@@ -177,8 +177,8 @@
       const dw=embedded.width*scale,dh=embedded.height*scale;
       doc.addPage([pw,ph]).drawImage(embedded,{x:(pw-dw)/2,y:(ph-dh)/2,width:dw,height:dh});
     }
-    doc.setTitle('Mukorob PDF Scan');
-    doc.setCreator('Mukorob PDF · Bradz Trading Enterprises CC');
+    doc.setTitle('Mukorob App Scan');
+    doc.setCreator('Mukorob App · Bradz Trading Enterprises CC');
     return doc.save();
   }
 

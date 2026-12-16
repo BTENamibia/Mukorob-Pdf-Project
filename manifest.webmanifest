@@ -1,7 +1,7 @@
 {
-  "name": "Mukorob PDF — PDF Reader & Editor",
-  "short_name": "Mukorob PDF",
-  "description": "Read and edit PDFs, convert Office documents, sign and compare files with Mukorob AI.",
+  "name": "Mukorob App",
+  "short_name": "Mukorob App",
+  "description": "Edit PDFs, convert Office documents, sign, share and review files with Mukorob AI.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
@@ -52,7 +52,7 @@
       "purpose": "maskable"
     }
   ],
-  "version": "0.15.0",
+  "version": "0.15.1",
   "shortcuts": [
     {
       "name": "Open PDF",
@@ -67,8 +67,8 @@
       ]
     },
     {
-      "name": "Mukorob PDF",
-      "short_name": "Mukorob",
+      "name": "Mukorob App",
+      "short_name": "Mukorob App",
       "url": "./index.html",
       "icons": [
         {

@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Mukorob PDF — application logic
+   Mukorob App — application logic
    Local-first PDF reader/annotator. Rendering engine: pdf.js (client-side).
    This file deliberately keeps all PDF calls behind small wrapper functions
    (loadDocument / renderPageCanvas / getPageText) so a future native engine
@@ -11,8 +11,8 @@ pdfjsLib.GlobalWorkerOptions.workerSrc =
   'vendor/pdf.worker.min.js';
 
 const DEFAULT_SETTINGS = {
-  name: 'Mukorob PDF',
-  tagline: 'PDF Reader & Editor',
+  name: 'Mukorob App',
+  tagline: 'PDF & Office tools',
   logo: 'icons/mukorob-blue-192.png?v=0.11.0',
   dashboardLogo: 'icons/mukorob-blue-192.png?v=0.11.0',
   loginIconLogo: 'icons/mukorob-blue-192.png',
@@ -128,12 +128,22 @@ function toast(msg, ms = 2200) {
 /* ---------------------------------------------------------------------- */
 /* Settings / branding                                                    */
 /* ---------------------------------------------------------------------- */
+// Apply the product rename only to previous defaults, including imported configurations.
+function settingsFromConfig(config) {
+  const settings = { ...DEFAULT_SETTINGS, ...config };
+  if (settings.name === 'Mukorob PDF' || settings.name === 'Mukorob PDF App') {
+    settings.name = DEFAULT_SETTINGS.name;
+    if (settings.tagline === 'PDF Reader & Editor') settings.tagline = DEFAULT_SETTINGS.tagline;
+  }
+  if (settings.tagline === 'One Platform. One Organisation. One View.') settings.tagline = DEFAULT_SETTINGS.tagline;
+  return settings;
+}
+
 async function loadSettings() {
   const saved = await MukorobDB.get('settings', 'config');
-  if (saved && saved.value) state.settings = { ...DEFAULT_SETTINGS, ...saved.value };
+  if (saved && saved.value) state.settings = settingsFromConfig(saved.value);
   if(state.settings.primary==='#0B4F8A')state.settings.primary='#0759B5';
   if(state.settings.accent==='#E2A321')state.settings.accent='#FFBE24';
-  if(state.settings.tagline==='One Platform. One Organisation. One View.')state.settings.tagline=DEFAULT_SETTINGS.tagline;
 }
 
 async function saveSettings() {
@@ -1653,7 +1663,7 @@ function wireAdminUI() {
     const blob = new Blob([JSON.stringify(safeConfig, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = url; a.download = 'mukorob-pdf-staff-config.json'; a.click();
+    a.href = url; a.download = 'mukorob-app-staff-config.json'; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
   $('#btnCfgImport').addEventListener('click', () => $('#cfgImportInput').click());
@@ -1666,7 +1676,7 @@ function wireAdminUI() {
         const parsed = JSON.parse(reader.result);
         const ownerHash = state.settings.pinHash;
         const ownerSalt = state.settings.pinSalt;
-        state.settings = { ...DEFAULT_SETTINGS, ...parsed, pinHash: ownerHash, pinSalt: ownerSalt };
+        state.settings = settingsFromConfig({ ...parsed, pinHash: ownerHash, pinSalt: ownerSalt });
         await saveSettings(); applySettings(); populateAdminForm();
         toast('Staff configuration imported. Owner access was preserved.');
       } catch (err) { toast('That file could not be read as config.'); }

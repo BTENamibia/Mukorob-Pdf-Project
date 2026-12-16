@@ -112,7 +112,7 @@ export async function imagesToPdf(lib, images) {
     const w=embedded.width*scale,h=embedded.height*scale;
     doc.addPage([width,height]).drawImage(embedded,{x:(width-w)/2,y:(height-h)/2,width:w,height:h});
   }
-  doc.setCreator('Mukorob PDF · Bradz Trading Enterprises CC');
+  doc.setCreator('Mukorob App · Bradz Trading Enterprises CC');
   return doc.save();
 }
 
@@ -159,7 +159,7 @@ export async function extractPdf(lib, bytes, range='all') {
   if(source.getForm().getFields().length)source.getForm().flatten();
   const result=await lib.PDFDocument.create();
   for(const page of await result.copyPages(source,indices))result.addPage(page);
-  result.setCreator('Mukorob PDF · Bradz Trading Enterprises CC');return result.save();
+  result.setCreator('Mukorob App · Bradz Trading Enterprises CC');return result.save();
 }
 export async function combinePdfs(lib, documents) {
   if(documents.length<2)throw new Error('Choose at least two PDFs to combine.');
@@ -169,5 +169,5 @@ export async function combinePdfs(lib, documents) {
     if(source.getForm().getFields().length)source.getForm().flatten();
     for(const page of await result.copyPages(source,source.getPageIndices()))result.addPage(page);
   }
-  result.setCreator('Mukorob PDF · Bradz Trading Enterprises CC');return result.save();
+  result.setCreator('Mukorob App · Bradz Trading Enterprises CC');return result.save();
 }

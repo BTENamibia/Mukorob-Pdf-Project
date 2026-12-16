@@ -1,5 +1,5 @@
 /**
- * Mukorob PDF — Print Handler (Issue #2)
+ * Mukorob App — Print Handler (Issue #2)
  * 
  * FIXED: Print now uses native window.print() within the app
  * - No browser tabs/windows opened
@@ -151,7 +151,7 @@ const PrintHandler = (() => {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Mukorob PDF Print - ${escapeHtml(fileName)}</title>
+  <title>Mukorob App Print - ${escapeHtml(fileName)}</title>
   <style>
     * {
       margin: 0;

@@ -1,4 +1,4 @@
-name: Mukorob PDF QA
+name: Mukorob App QA
 
 on:
   push:

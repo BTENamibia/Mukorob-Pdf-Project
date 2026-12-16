@@ -1,4 +1,15 @@
-# Mukorob PDF v0.15.0 · Free Testing Mode
+# Mukorob App v0.15.1 · Free Testing Mode
+
+[Open Mukorob App](https://btenamibia.github.io/Mukorob-Pdf-Project/) · [Mobile setup](ANDROID-SETUP.md)
+
+**Mukorob PDF is now Mukorob App.** The name covers PDF and Office tools, Mukorob Share, Mukorob AI and Back Office. The blue M and Bradz business stationery stay the same.
+
+- Reopen the web app online after saving work. Check the version in Download Centre. A pinned shortcut may keep its old label until you rename it or accept the browser update.
+- On Windows, install the updated test build over the existing installation. The launcher, PDF association and update shortcut use the new name. The installation path stays the same.
+- Android keeps the existing package ID. Its test builds require compatible signing keys for an upgrade. Keep existing app data and backups.
+- Existing accounts, documents, settings, backups and custom organisation names use the same storage. Internal identifiers and release download keys retain their established names so earlier builds can find updates.
+
+## Mukorob PDF v0.15.0 · Free Testing Mode
 
 [Conversion, signing, mobile updates and testing guide](docs/RELEASE-0.15.0.md)
 

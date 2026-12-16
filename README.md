@@ -1,4 +1,15 @@
-# Mukorob PDF v0.15.0 · Free Testing Mode
+# Mukorob App v0.15.1 · Free Testing Mode
+
+[Open Mukorob App](https://btenamibia.github.io/Mukorob-Pdf-Project/) · [Mobile setup](ANDROID-SETUP.md)
+
+**Mukorob PDF is now Mukorob App.** The name covers PDF and Office tools, Mukorob Share, Mukorob AI and Back Office. The blue M and Bradz business stationery stay the same.
+
+- Reopen the web app online after saving work. Check the version in Download Centre. A pinned shortcut may keep its old label until you rename it or accept the browser update.
+- On Windows, install the updated test build over the existing installation. The launcher, PDF association and update shortcut use the new name. The installation path stays the same.
+- Android keeps the existing package ID. Its test builds require compatible signing keys for an upgrade. Keep existing app data and backups.
+- Existing accounts, documents, settings, backups and custom organisation names use the same storage. Internal identifiers and release download keys retain their established names so earlier builds can find updates.
+
+## Mukorob PDF v0.15.0 · Free Testing Mode
 
 [Conversion, signing, mobile updates and testing guide](docs/RELEASE-0.15.0.md)
 
@@ -19,7 +30,7 @@
 
 ## Mukorob PDF v0.13.0 · Free Testing Mode
 
-- **Open PDFs from Windows.** Save your work, install the updated test build over the existing version, and restart Windows once to close the old local reader. In Settings → Apps → Default apps, choose Mukorob PDF for .pdf files. Double-click a PDF and sign in if prompted. The Windows launcher now waits for the reader and delivers the selected document once. The installed web app also keeps incoming files through sign-in.
+- **Open PDFs from Windows.** Save your work, install the updated test build over the existing version, and restart Windows once to close the old local reader. In Settings → Apps → Default apps, choose Mukorob App for .pdf files. Double-click a PDF and sign in if prompted. The Windows launcher now waits for the reader and delivers the selected document once. The installed web app also keeps incoming files through sign-in.
 - **Manage your organisation.** Sign in online as Central Super Admin. Open **Registered users** to edit staff and company administrator accounts, reset passwords, manage company membership and set PDF and workspace permissions. Open **Companies** to register, edit, suspend or reactivate a company. New companies have no automatic expiry during free testing. Existing dates are retained. Have users sign in again to load changes.
 - **Local accounts.** A local administrator sees only this device’s users. Use **Account settings → Reconnect central account** for the central directory. Keep your existing browser data and local backups.
 - **Mukorob Share** shows an unread count and filters for Inbox, Unread and Sent. **About & contact** lists Bradz Trading Enterprises CC’s registered details and contact links.
@@ -137,22 +148,22 @@ The code already contains a Supabase identity bridge plus local-account fallback
 For the current internal pilot, browser storage is local to each browser. If existing users are in Avast Browser and Chrome is being adopted:
 
 1. **Do not clear Avast Browser site data.**
-2. Open Mukorob PDF in Avast and sign in as Super Admin.
+2. Open Mukorob App in Avast and sign in as Super Admin.
 3. Open **Backup & Migration** and create an encrypted backup using a strong backup password (minimum 12 characters).
 4. Keep the `.mkb.json` backup file somewhere secure and separate from the browser.
-5. Open Mukorob PDF in Chrome.
+5. Open Mukorob App in Chrome.
 6. If Chrome is empty, use **Already have a Mukorob installation? → Restore existing Mukorob backup** on the Super Admin setup screen. Do **not** create a replacement Super Admin first.
 7. If Chrome already contains Mukorob users, sign in as Super Admin and use **Backup & Migration → Restore backup**.
-8. Reload Mukorob PDF and verify the original Super Admin and staff accounts, permissions and expected local data before retiring the Avast copy.
+8. Reload Mukorob App and verify the original Super Admin and staff accounts, permissions and expected local data before retiring the Avast copy.
 
 The migration backup is a **browser-transfer mechanism**, not a server backup. It does not make the current local-first authentication architecture enterprise-grade.
 
 ## Updates and device data
 
-- Mukorob PDF now checks the published repository version and shows an **Update available** prompt on supported online PWA/browser installations.
+- Mukorob App now checks the published repository version and shows an **Update available** prompt on supported online PWA/browser installations.
 - PWA updates refresh application files without deleting the browser's IndexedDB/localStorage data. Users, settings, Recent PDFs, annotations and drafts remain in the same browser profile.
 - Browser/device storage is **not shared automatically** between Avast, Chrome, Edge, Android Chrome, iOS browsers or separate Windows browser profiles. Moving an existing installation still requires the encrypted **Backup & Migration** workflow described above.
-- On the Windows local build, the application also checks for a newer release. When one is available, the user is directed to close Mukorob PDF and run **Mukorob PDF Update** from the Desktop or Start Menu. The updater downloads the latest repository package and replaces application files without intentionally removing browser-stored Mukorob data.
+- On the Windows local build, the application also checks for a newer release. When one is available, the user is directed to close Mukorob App and run **Mukorob App Update** from the Desktop or Start Menu. The updater downloads the latest repository package and replaces application files without intentionally removing browser-stored Mukorob data.
 - Version metadata is maintained in `VERSION.txt`; each release should increment that file and deploy the corresponding application/service-worker changes.
 
 ## Printing
@@ -177,7 +188,7 @@ Autosave stores a local draft under the current signed-in user and document hash
 
 The compatibility local-account path remains a **local-device internal pilot**. Passwords are salted and hashed in browser Web Crypto. Local fallback users, permissions and audit records remain device-local; the Supabase bridge adds central identity but requires backend verification. The encrypted migration feature protects exported local data, but it does not replace server-enforced authentication.
 
-For production organisation-wide deployment, Mukorob PDF should move authentication, sessions, permissions, document sharing and audit authorization to a server-side Mukorob API/identity service. The Super Admin role must then be enforced server-side.
+For production organisation-wide deployment, Mukorob App should move authentication, sessions, permissions, document sharing and audit authorization to a server-side Mukorob API/identity service. The Super Admin role must then be enforced server-side.
 
 ## Windows
 
@@ -228,5 +239,5 @@ The repository also contains a GitHub Actions QA workflow that runs structural t
 
 **Bradz Trading Enterprises CC (BTE Namibia)**  
 Developer: Bradz Trading Enterprises CC
-Product: Mukorob PDF  
+Product: Mukorob App  
 Purpose: Internal document reading, editing and management
