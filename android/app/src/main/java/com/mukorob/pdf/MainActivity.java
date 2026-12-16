@@ -73,7 +73,7 @@ public final class MainActivity extends Activity {
                 Uri uri=req.getUrl();
                 if("https".equals(uri.getScheme()) && HOST.equals(uri.getHost()))return false;
                 if(req.isForMainFrame() && req.hasGesture() && "https".equals(uri.getScheme())
-                    && ("github.com".equals(uri.getHost())||"btenamibia.github.io".equals(uri.getHost()))){
+                    && ("chatgpt.com".equals(uri.getHost())||"github.com".equals(uri.getHost())||"btenamibia.github.io".equals(uri.getHost()))){
                     try{startActivity(new Intent(Intent.ACTION_VIEW,uri));}catch(Exception ignored){}
                 }
                 return true;
@@ -114,7 +114,7 @@ public final class MainActivity extends Activity {
                 picker.addCategory(Intent.CATEGORY_OPENABLE);
                 picker.setType("*/*");
                 String[] accepted=params.getAcceptTypes();
-                if(accepted!=null && accepted.length>0 && accepted[0]!=null && !accepted[0].isEmpty()){
+                if(accepted!=null && accepted.length>0 && accepted[0]!=null && accepted[0].contains("/")){
                     picker.putExtra(Intent.EXTRA_MIME_TYPES,accepted);
                 }
                 picker.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,params.getMode()==FileChooserParams.MODE_OPEN_MULTIPLE);
@@ -192,6 +192,14 @@ public final class MainActivity extends Activity {
                 String file=spec.getString("name").replaceAll("[^a-zA-Z0-9._ ()-]","_");
                 String mime=spec.getString("mime");
                 String suffix="application/pdf".equals(mime)?".pdf":"text/csv".equals(mime)?".csv":"application/json".equals(mime)?".json":"";
+                switch(mime) {
+                    case "application/vnd.openxmlformats-officedocument.wordprocessingml.document": suffix=".docx";break;
+                    case "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": suffix=".xlsx";break;
+                    case "application/vnd.openxmlformats-officedocument.presentationml.presentation": suffix=".pptx";break;
+                    case "application/zip": suffix=".zip";break;
+                    case "text/html": suffix=".html";break;
+                    case "text/plain": suffix=".txt";break;
+                }
                 if(suffix.isEmpty())throw new IllegalArgumentException();
                 if(!file.toLowerCase(java.util.Locale.ROOT).endsWith(suffix))file+=suffix;
                 Intent picker=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)

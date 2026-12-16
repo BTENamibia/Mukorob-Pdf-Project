@@ -1,0 +1,41 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {execFileSync} from 'node:child_process';
+import L from 'pdf-lib';
+import {PDF} from '../vendor/security.mjs';
+import {rewrite,protect,certify,verify} from '../js/modules/precision.js';
+
+const doc=await L.PDFDocument.create();
+doc.addPage().drawText('Payment is due Tuesday');
+const source=await doc.save();
+const result=await rewrite(L,source,1,'Tuesday','Friday');
+assert.equal(result.count,1);
+const saved=await L.PDFDocument.load(result.bytes);
+const data=saved.getPage(0).node.Contents().asArray().map(ref=>L.arrayAsString(L.decodePDFRawStream(saved.context.lookup(ref)).decode())).join('');
+assert.ok(data.includes('467269646179')&&!data.includes('54756573646179'));
+await assert.rejects(rewrite(L,source,1,'Tuesday','next Wednesday'),/wider/);
+await assert.rejects(rewrite(L,source,1,'unknown','Friday'),/No editable/);
+const secret='test-only-123456';
+const ciphertext=await protect(source,secret);
+assert.ok((await PDF.load(ciphertext,{credentials:secret})).isAuthenticated);
+assert.ok(!(await PDF.load(ciphertext,{credentials:'wrong'}).catch(()=>null))?.isAuthenticated);
+const dir=fs.mkdtempSync(path.join(os.tmpdir(),'mukorob-qa-'));
+try{
+ const openssl=(...args)=>execFileSync('openssl',args,{cwd:dir,stdio:'ignore'});
+ openssl('req','-x509','-newkey','rsa:2048','-nodes','-days','1','-keyout','test.key','-out','test.pem','-subj','/CN=Test only');
+ openssl('pkcs12','-export','-in','test.pem','-inkey','test.key','-out','test.p12','-passout','pass:'+secret);
+ const readKey=()=>new Uint8Array(fs.readFileSync(path.join(dir,'test.p12')));
+ await assert.rejects(certify(source,readKey(),'wrong','Test'),/certificate/);
+ const signed=await certify(source,readKey(),secret,'Test');
+ const reports=await verify(signed);
+ assert.equal(reports.length,1);assert.ok(reports[0].ok&&reports[0].complete);
+ await assert.rejects(protect(signed,secret),/unsigned/);
+ const second=await certify(signed,readKey(),secret,'Second');
+ const both=await verify(second);
+ assert.equal(both.length,2);assert.ok(both[0].ok&&!both[0].complete&&both[1].ok&&both[1].complete);
+ const changed=signed.slice();changed[10]^=1;
+ assert.ok(!(await verify(changed))[0].ok);
+ console.log('PDF rewrite, AES-256, PKCS#12, countersigning and tamper checks passed.');
+}finally{fs.rmSync(dir,{recursive:true,force:true});}

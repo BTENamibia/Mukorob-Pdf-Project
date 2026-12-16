@@ -43,6 +43,7 @@ export function panel(title,subtitle){
   d.showModal();return {d,actor,body,btn,page,run,status,nav,ensure};
 }
 export function download(bytes,name,type){
+  if(window.mukorobNativeSave)return window.mukorobNativeSave(new Blob([bytes],{type}),name);
   const url=URL.createObjectURL(new Blob([bytes],{type}));
   const a=document.createElement('a');a.download=name;a.href=url;document.body.append(a);a.click();a.remove();
   setTimeout(()=>URL.revokeObjectURL(url),60000);

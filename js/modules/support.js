@@ -166,6 +166,9 @@ function downloads(body){
   add(body,'h3','Download Centre');
   const version=document.querySelector('meta[name=mukorob-version]').content;
   add(body,'p','This device · v'+version+' · Free Testing Mode');
+  add(body,'p','Mobile icon still white? Open this release online, then pin the blue Mukorob icon from your browser. iPhone shortcuts keep their original artwork. Keep your existing installation and its data until you have verified the replacement.');
+  const latest=window.MukorobUpdate?.latestVersion;
+  const target=latest&&/^\d+\.\d+\.\d+$/.test(latest)?latest:version;
   link(body,'Open the web app','https://btenamibia.github.io/Mukorob-Pdf-Project/');
   add(body,'h4','Windows and Android test builds');
   add(body,'p','For authorised testers only. Sign in to GitHub to download the ZIP. Verify your backup before changing installations. Keep your original browser profile.');
@@ -184,10 +187,10 @@ function downloads(body){
         ['windows','Windows','Unsigned test installer. Extract the ZIP and verify the source before running Setup.'],
         ['android','Android','Debug APK. A different signing key can prevent upgrades. Keep the existing installation and contact your administrator if this happens.']
       ]){
-        const item=artifacts.find(a=>a.name==='mukorob-pdf-'+key+'-v'+version+(key==='windows'?'-test':'-debug')&&!a.expired&&Number.isSafeInteger(a.id));
+        const item=artifacts.find(a=>a.name==='mukorob-pdf-'+key+'-v'+target+(key==='windows'?'-test':'-debug')&&!a.expired&&Number.isSafeInteger(a.id));
         if(!item)continue;
         const row=add(packages,'div');row.className='mk-package';
-        add(row,'strong',title+' · v'+version);add(row,'p',notice);
+        add(row,'strong',title+' · v'+target);add(row,'p',notice);
         link(row,'Download '+title+' ZIP',github+'/actions/runs/'+run.id+'/artifacts/'+item.id);
         add(row,'small',(item.size_in_bytes/1048576).toFixed(1)+' MiB · Expires '+new Date(item.expires_at).toLocaleDateString());
         if(item.digest)add(row,'small',item.digest);
@@ -196,7 +199,10 @@ function downloads(body){
     }catch(e){status.textContent=e.message||'Unable to check builds.';}
     finally{check.disabled=false;}
   });
+  if(location.hostname==='appassets.androidplatform.net')check.click();
   link(body,'Build history',github+'/actions/workflows/native-build.yml');
   add(body,'p','Use Install for browser installation steps or Registration to request an account.');
 }
 for(const id of ['homeDownloads','toolDownloads'])$(id)?.addEventListener('click',()=>centre('Downloads'));
+
+window.addEventListener('mukorob:updates',()=>centre('Downloads'));

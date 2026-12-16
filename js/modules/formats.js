@@ -22,20 +22,22 @@ export function pack(files){
   return join(...start,central,words(0x4b50,0x0605,0,0,count,count,...wide(central.length),...wide(offset),0));
 }
 const check=(ok,msg='Unsupported, encrypted or incomplete Office file.')=>{if(!ok)throw Error(msg);};
-async function archive(file){
+export async function archive(file){
+  check(file&&file.size<=32000000,'Choose a file up to 32 MB.');
   const buffer=await file.arrayBuffer(),v=new DataView(buffer),u=i=>v.getUint16(i,true),w=i=>v.getUint32(i,true);
   let pos=buffer.byteLength-22;
   while(pos>=0&&w(pos)!==0x06054b50)pos--;
   check(pos>=0&&u(pos+10)<=3000);
   const entries=new Map(),count=u(pos+10);
-  pos=w(pos+16);let remaining=24000000;
+  pos=w(pos+16);let remaining=64000000;
   for(let i=0;i<count;i++){
     check(w(pos)===0x02014b50);
     const name=decode(new Uint8Array(buffer,pos+46,u(pos+28)));
+    check(name&&!name.startsWith('/')&&!name.includes('\\')&&!name.includes('\0')&&!name.split('/').includes('..'));
     check(!entries.has(name));entries.set(name,pos);
     pos+=46+u(pos+28)+u(pos+30)+u(pos+32);
   }
-  async function read(name){
+  async function raw(name){
     const t=entries.get(name);
     check(t!==undefined&&!(u(t+8)&1));
     const loc=w(t+42),start=loc+30+u(loc+26)+u(loc+28),size=w(t+24),method=u(t+10);
@@ -54,11 +56,15 @@ async function archive(file){
       }finally{await reader.cancel();}
     }
     check(data.length===size&&crc(data)===w(t+16));
+    return data;
+  }
+  async function read(name,withBytes=false){
+    const data=await raw(name);
     const xml=decode(data);check(!/<!DOCTYPE|<!ENTITY/i.test(xml));
     const doc=new DOMParser().parseFromString(xml,'application/xml');
-    check(!doc.getElementsByTagName('parsererror').length);return doc;
+    check(!doc.getElementsByTagName('parsererror').length);return withBytes?{doc,data}:doc;
   }
-  return {read,entries};
+  return {read,entries,raw};
 }
 const tags=(node,k)=>Array.from(node.getElementsByTagNameNS('*',k));
 const content=n=>tags(n,'t').map(s=>s.textContent).join('');
@@ -101,7 +107,7 @@ const esc=s=>String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'').r
 const ns='http://schemas.openxmlformats.org/',office=ns+'officeDocument/2006/relationships';
 const header='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
 const rels=rows=>header+'<Relationships xmlns="'+ns+'package/2006/relationships">'+rows.map(([t,target],i)=>'<Relationship Id="rId'+(i+1)+'" Type="'+office+'/'+t+'" Target="'+target+'"/>').join('')+'</Relationships>';
-export function exportText(text,ext){
+export function exportText(text,ext,asParts=false){
   check(text.trim()&&text.length<=500000,'Use 1 to 500,000 characters.');
   const files={};let types='<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>';
   const part=(name,type,s)=>{
@@ -132,7 +138,7 @@ export function exportText(text,ext){
   else throw Error('Unknown format.');
   if(ext==='pptx')types+='<Override PartName="/ppt/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>';
   files['[Content_Types].xml']=header+'<Types xmlns="'+ns+'package/2006/content-types">'+types+'</Types>';
-  return pack(files);
+  return asParts?files:pack(files);
 }
 function slides(rows,main,part,files){
   const deck=[];let page=[];

@@ -4,23 +4,20 @@ export async function salesPDF(doc,receipt){
   const {PDFDocument,StandardFonts,rgb}=window.PDFLib;
   const pdf=await PDFDocument.create();
   const font=await pdf.embedFont(StandardFonts.Helvetica),bold=await pdf.embedFont(StandardFonts.HelveticaBold);
-  const logo=await pdf.embedPng(await (await fetch('icons/launcher-blue-192.png')).arrayBuffer());
-  const kind=receipt?'Receipt':doc.kind,number=ref(kind,receipt?.id||doc.id);
-  const navy=rgb(.04,.14,.27),blue=rgb(.02,.32,.65),muted=rgb(.30,.39,.5),light=rgb(.92,.95,.99);
+  const logo=await pdf.embedPng(await (await fetch('icons/bradz-letterhead.png')).arrayBuffer());
+  const report=doc.kind==='Report',kind=receipt?'Receipt':doc.kind,number=report?doc.date:ref(kind,receipt?.id||doc.id);
+  const ink=rgb(.09,.09,.09),accent=rgb(.74,.27,.02),muted=rgb(.31,.3,.29),light=rgb(1,.945,.88),orange=rgb(1,.47,.065);
   pdf.setTitle(kind+' '+number);pdf.setAuthor('Bradz Trading Enterprises CC');
   let p,y;
-  function text(x,base,t,size=10,f=font,color=navy,right=false){
+  function text(x,base,t,size=10,f=font,color=ink,right=false){
     const s=String(t);p.drawText(s,{x:right?x-f.widthOfTextAtSize(s,size):x,y:base,size,font:f,color});
   }
   function header(){
-    p=pdf.addPage([595,842]);p.drawImage(logo,{x:38,y:753,width:51,height:51});
-    text(100,785,'Bradz Trading Enterprises CC',15,bold);
-    text(100,768,'CC/2015/05865  |  Banhof Street, Rehoboth, Namibia',9,font,muted);
-    text(100,754,'+264-81-467-1687  |  info.btenamibia@gmail.com',9,font,muted);
-    text(557,784,kind==='Quote'?'QUOTATION':kind.toUpperCase(),16,bold,blue,true);
-    text(557,763,number,12,bold,navy,true);
-    p.drawRectangle({x:38,y:737,width:519,height:2,color:blue});
-    y=712;
+    p=pdf.addPage([595,842]);p.drawImage(logo,{x:36,y:734,width:204,height:204*380/961});
+    text(557,784,report?'SALES REPORT':kind==='Quote'?'QUOTATION':kind.toUpperCase(),19,bold,accent,true);
+    text(557,759,number,12,bold,ink,true);
+    p.drawRectangle({x:38,y:722,width:519,height:2.7,color:orange});
+    y=695;
   }
   function lines(t,max,size=10){
     const out=[];
@@ -41,37 +38,53 @@ export async function salesPDF(doc,receipt){
   function note(value){for(const line of lines(value,514)){space(15);text(38,y,line);y-=15;}}
   const cash=v=>money(v,doc.currency);
   header();
-  text(38,y,receipt?'RECEIVED FROM':'CUSTOMER',9,bold,blue);
-  text(557,y,'Date   '+(receipt?.created||doc.issued),10,bold,navy,true);y-=18;
-  if(!receipt)text(557,y,(doc.kind==='Quote'?'Valid through   ':'Due   ')+doc.valid_until,10,font,navy,true);
+  if(report){
+    text(38,y,'Invoicing and payments',15,bold);y-=24;
+    note('Totals by currency for issued invoices and recorded payments.');y-=26;
+    for(const r of doc.rows){
+      space(158);text(38,y,r.currency+'  /  '+r.invoices+' invoices',12,bold,accent);y-=26;
+      for(const key of ['Billed','Paid','Outstanding','Overdue']){
+        text(38,y,key);text(550,y,money(r[key.toLowerCase()],r.currency),11,bold,ink,true);y-=22;
+      }y-=15;
+    }
+  }else{
+  text(38,y,receipt?'RECEIVED FROM':'CUSTOMER',9,bold,accent);
+  text(557,y,'Date   '+(receipt?.created||doc.issued),10,bold,ink,true);y-=18;
+  if(!receipt)text(557,y,(doc.kind==='Quote'?'Valid through   ':'Due   ')+doc.valid_until,10,font,ink,true);
   for(const line of lines(doc.client+'\n'+doc.contact,304)){text(38,y,line);y-=14;}
   y-=14;
   if(receipt){
-    text(38,y,'Payment received',15,bold,blue);text(557,y,cash(receipt.amount),15,bold,blue,true);y-=30;
+    text(38,y,'Payment received',15,bold,accent);text(557,y,cash(receipt.amount),15,bold,accent,true);y-=30;
     note('Invoice '+ref('Invoice',doc.id));note('Payment reference  '+receipt.reference);
   }else{
     if(doc.source){note('Quotation '+ref('Quote',doc.source));y-=6;}
     const headings=()=>{
       p.drawRectangle({x:38,y:y-8,width:519,height:26,color:light});
-      for(const [x,s] of [[46,'Description'],[323,'Quantity'],[422,'Unit price'],[550,'Amount']])text(x,y,s,10,bold,blue,x!==46);
+      for(const [x,s] of [[46,'Description'],[323,'Quantity'],[422,'Unit price'],[550,'Amount']])text(x,y,s,10,bold,accent,x!==46);
       y-=26;
     };
     headings();
     for(const item of doc.items){
       const parts=lines(item.name,200);
       if(y-parts.length*14<70){header();headings();}
-      text(323,y,item.qty,9,font,navy,true);
-      text(422,y,item.price.toFixed(2),9,font,navy,true);
-      text(550,y,cash(item.amount),9,bold,navy,true);
+      text(323,y,item.qty,9,font,ink,true);
+      text(422,y,item.price.toFixed(2),9,font,ink,true);
+      text(550,y,cash(item.amount),9,bold,ink,true);
       for(const part of parts){text(46,y,part);y-=14;}y-=9;
     }
     space(90);
     for(const [key,value] of [['Subtotal',doc.subtotal],['VAT ('+doc.vat+'%)',doc.total-doc.subtotal],['Total',doc.total]]){
-      const big=key==='Total';text(300,y,key,big?13:10,bold,blue);text(550,y,cash(value),big?13:10,bold,navy,true);y-=22;
+      const big=key==='Total';text(300,y,key,big?13:10,bold,accent);text(550,y,cash(value),big?13:10,bold,ink,true);y-=22;
     }
-    if(doc.terms){space(45);text(38,y,'Terms',11,bold,blue);y-=19;note(doc.terms);}
+    if(doc.terms){space(45);text(38,y,'Terms',11,bold,accent);y-=19;note(doc.terms);}
+  }
   }
   const pages=pdf.getPages();
-  pages.forEach((page,i)=>{p=page;text(38,35,number+'   /   Bradz Trading Enterprises CC',9,font,muted);text(557,35,(i+1)+' / '+pages.length,9,font,muted,true);});
-  return {bytes:await pdf.save(),name:number+'.pdf'};
+  pages.forEach((page,i)=>{
+    p=page;p.drawRectangle({x:38,y:58,width:519,height:1.2,color:orange});
+    text(38,41,'BRADZ TRADING ENTERPRISES CC   |   Reg. No. CC/2015/05865',8.5,bold);
+    text(557,41,number+'    /    '+(i+1)+' of '+pages.length,8,bold,muted,true);
+    text(38,26,'Banhof Street, Rehoboth, Hardap Region, Namibia    |    Tel / WhatsApp +264-81-467-1687    |    info.btenamibia@gmail.com',8.2,font,muted);
+  });
+  return {bytes:await pdf.save(),name:(report?'Bradz sales '+number:number)+'.pdf'};
 }

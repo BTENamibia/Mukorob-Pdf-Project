@@ -1,9 +1,11 @@
+import {actions} from './ai-actions.js';
 import {A,panel,el,field} from './suite.js';
 import {pagesOf} from './documents.js';
 import {classify,analyse,difference} from './local-analysis.mjs';
 function assistant(){
   if(!A.requirePermission('open'))return;
-  const {btn,page,nav,body,run,ensure,status,d}=panel('Mukorob AI','Local document analysis');
+  const ui=panel('Mukorob AI','Local document analysis');
+  const {btn,page,nav,body,run,ensure,status,d}=ui;
   const original=A.state.pdfDoc;
   if(!original){
     page('Open','Choose a PDF to analyse');
@@ -49,6 +51,7 @@ function assistant(){
     const results=el(body,'div');
   }
   for(const label of ['Ask','Summary','Details','Clauses','Compare'])btn(nav,label,()=>view(label));
+  btn(nav,'Workspace',()=>actions(ui,original,pagesOf,range));
   view('Ask');
 }
 A.$('#homeAI').onclick=assistant;

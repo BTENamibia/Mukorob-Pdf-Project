@@ -1,7 +1,7 @@
 {
   "name": "Mukorob PDF — PDF Reader & Editor",
   "short_name": "Mukorob PDF",
-  "description": "Mukorob PDF — PDF Reader & Editor for reading, editing, annotating, signing and organising PDFs.",
+  "description": "Read and edit PDFs, convert Office documents, sign and compare files with Mukorob AI.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
@@ -23,7 +23,7 @@
       },
       "icons": [
         {
-          "src": "icons/launcher-blue-192.png",
+          "src": "icons/launcher-blue-192.png?blue=15",
           "sizes": "192x192",
           "type": "image/png"
         }
@@ -34,25 +34,25 @@
   "theme_color": "#0759B5",
   "icons": [
     {
-      "src": "icons/launcher-blue-192.png",
+      "src": "icons/launcher-blue-192.png?blue=15",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "icons/launcher-blue-512.png",
+      "src": "icons/launcher-blue-512.png?blue=15",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "icons/launcher-blue-maskable-512.png",
+      "src": "icons/launcher-blue-maskable-512.png?blue=15",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
     }
   ],
-  "version": "0.14.0",
+  "version": "0.15.0",
   "shortcuts": [
     {
       "name": "Open PDF",
@@ -60,7 +60,7 @@
       "url": "./index.html?new=1",
       "icons": [
         {
-          "src": "icons/launcher-blue-192.png",
+          "src": "icons/launcher-blue-192.png?blue=15",
           "sizes": "192x192",
           "type": "image/png"
         }
@@ -72,11 +72,12 @@
       "url": "./index.html",
       "icons": [
         {
-          "src": "icons/launcher-blue-192.png",
+          "src": "icons/launcher-blue-192.png?blue=15",
           "sizes": "192x192",
           "type": "image/png"
         }
       ]
     }
-  ]
+  ],
+  "id": "./index.html"
 }

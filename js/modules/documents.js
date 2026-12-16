@@ -1,4 +1,6 @@
 import {A,panel,el,field,download} from './suite.js';
+import {security,access} from './protection.js';
+import {conversion} from './convert.js';
 import {pageIndices} from './document-engine.mjs';
 import {importText,exportText,pack} from './formats.js';
 const row=p=>el(p,'div','','mk-row');
@@ -59,16 +61,17 @@ async function working(){
   }
   return A.buildWorkingPdfBytes();
 }
-export function documents(){
-  if(!A.requirePermission('open')||!A.requirePermission('edit'))return;
-  const {d,body,nav,btn,page,ensure,run,status}=panel('Office documents','Mukorob PDF · on this device');
+export function documents(start){
+  if(!A.requirePermission('open'))return;
+  const ui=panel('Office documents','Mukorob PDF · on this device');
+  const {d,body,nav,btn,page,ensure,run,status}=ui;
   const original=A.state.pdfDoc;
   const base=(A.state.fileName||'Document').replace(/\.pdf$/i,'');
   const requirePdf=()=>{ensure();if(!original||original!==A.state.pdfDoc)throw Error('Open a PDF and try again.');};
   const checkDownload=()=>{ensure();if(!A.hasPermission('download'))throw Error('Download permission required.');};
   function office(){
     page('Convert','Create or convert a document');
-    hint(body,'Imports editable text and stored spreadsheet values. Images, charts, formulas, comments and original layouts may be lost. Review the text before exporting.');
+    hint(body,'Text mode imports text and stored values. Use Keep layout for Office formatting, images, formulas and Windows file conversion.');
     const pick=field(body,'Word, Excel, PowerPoint, OpenDocument or text file','','file');
     pick.accept='.docx,.xlsx,.pptx,.odt,.odp,.ods,.txt,.csv,.tsv,.md';
     const actions=row(body);
@@ -104,9 +107,9 @@ export function documents(){
       await A.openFile(new File([bytes],output()+'.pdf',{type:'application/pdf'}));
     });
     for(const [ext,label] of [['docx','Word'],['xlsx','Excel'],['pptx','PowerPoint']]){
-      btn(bar,'Save '+label,()=>{checkDownload();download(exportText(edit.value,ext),output()+'.'+ext,'application/vnd.openxmlformats-officedocument.'+types[ext]);});
+      btn(bar,'Save '+label,async()=>{checkDownload();await download(exportText(edit.value,ext),output()+'.'+ext,'application/vnd.openxmlformats-officedocument.'+types[ext]);});
     }
-    btn(bar,'Save text',()=>{checkDownload();download(edit.value,output()+'.txt','text/plain');});
+    btn(bar,'Save text',async()=>{checkDownload();await download(edit.value,output()+'.txt','text/plain');});
   }
   function copies(){
     requirePdf();page('PDF copies','Edit a PDF copy');
@@ -153,7 +156,7 @@ export function documents(){
               if(size>64000000)throw Error('Select fewer pages. PNG output exceeds 64 MB.');
               files['page-'+(index+1)+'.png']=new Uint8Array(await blob.arrayBuffer());
             }
-            checkDownload();download(pack(files),base+' images.zip','application/zip');status.textContent='Image archive prepared.';
+            checkDownload();await download(pack(files),base+' images.zip','application/zip');status.textContent='Image archive prepared.';
           }finally{await pdf.destroy();}
           return;
         }
@@ -213,9 +216,20 @@ export function documents(){
     };
     action.onchange();
   }
-  btn(nav,'Convert',office);
-  if(original)btn(nav,'PDF copies',copies);
-  office();
+  const layout=()=>conversion(ui,original,base,pagesOf,types);
+  const protect=()=>security(ui,original,base);
+  const accessible=()=>access(ui,original,base,pagesOf);
+  if(A.hasPermission('edit')){
+    btn(nav,'Convert',office);btn(nav,'Keep layout',layout);
+    if(original)btn(nav,'PDF copies',copies);
+  }
+  if(original){
+    btn(nav,'Security',protect);btn(nav,'Accessibility',accessible);
+    if(start==='security'||!A.hasPermission('edit'))return protect();
+    if(start==='access')return accessible();
+  }
+  if(!A.hasPermission('edit')){d.close();A.toast('Open a PDF to check accessibility or sign.');return;}
+  if(start==='layout')layout();else office();
 }
 A.$('#toolOffice').onclick=()=>{A.$('#toolsMenu').hidden=true;documents();};
 A.$('#homeDocuments').onclick=documents;
