@@ -302,7 +302,21 @@ async function openFile(file, fileHandle = null, checkpoint = null) {
     const buf = await file.arrayBuffer();
     const hash = checkpoint ? 'library-'+checkpoint.docId : await hashBytes(buf.slice(0));
     if(checkpoint&&checkpoint.userId!==currentUserId())throw Error('Account changed.');
-    const doc = await pdfjsLib.getDocument({ data: buf.slice(0) }).promise;
+    const task=pdfjsLib.getDocument({data:buf.slice(0),isEvalSupported:false});
+    task.onPassword=(update,code)=>{
+      if(openingAccount!==state.auth.user){task.destroy();return;}
+      const d=document.createElement('dialog'),form=document.createElement('form');
+      d.className='mk-suite';form.method='dialog';form.style.padding='24px';
+      const label=document.createElement('label');label.className='mk-field';
+      label.textContent=code===2?'Incorrect password. Try again.':'Enter the PDF password';
+      const pw=document.createElement('input');pw.type='password';pw.autocomplete='off';pw.required=true;
+      const accept=document.createElement('button');accept.textContent='Open PDF';accept.value='open';
+      const cancel=document.createElement('button');cancel.textContent='Cancel';cancel.type='button';cancel.onclick=()=>d.close();
+      label.appendChild(pw);form.append(label,accept,cancel);d.append(form);document.body.append(d);
+      d.onclose=()=>{const value=pw.value;pw.value='';d.remove();update(d.returnValue==='open'&&openingAccount===state.auth.user?value:Error('Password cancelled'));};
+      d.showModal();pw.focus();
+    };
+    const doc=await task.promise;
     if(openingAccount!==state.auth.user||(checkpoint&&checkpoint.userId!==currentUserId())){await doc.destroy();throw Error('Account changed.');}
 
     resetViewerState();
@@ -1724,6 +1738,7 @@ function populateAdminForm() {
 /* Service worker                                                          */
 /* ---------------------------------------------------------------------- */
 function registerServiceWorker() {
+  if(location.hostname==='appassets.androidplatform.net')return;
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js', {updateViaCache:'none'}).catch(() => {});
   }

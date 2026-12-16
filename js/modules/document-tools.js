@@ -1,3 +1,4 @@
+import {documents} from './documents.js';
 import {studio} from './page-studio.js';
 import {pageLabel, extractionIndices, decoratePdf, imagesToPdf, formSchema, fillForm, exportWorkingPdf, extractPdf, combinePdfs} from './document-engine.mjs';
 const A=window.MukorobApp;
@@ -162,13 +163,32 @@ function hub() {
   const v=modal('Document tools');
   button('Create PDF from images',openImages,v.body,'toolImagesToPdf');
   button('Combine PDFs',openCombine,v.body,'toolCombinePdfs');
-  const extract=button('Extract pages',openExtract,v.body,'toolExtractCopy');extract.disabled=!A.state.pdfDoc;
-  const decoration=button('Watermarks & page numbers',openDecoration,v.body,'toolDecoratePdf');decoration.disabled=!A.state.pdfDoc;
-  const forms=button('Fill PDF form',()=>openForms(),v.body,'toolFillForm');forms.disabled=!A.state.pdfDoc;
-  for(const [mode,title] of [['ocr','Recognise text (OCR)'],['redact','Redact a copy'],['optimise','Optimise a PDF']]){
-    const b=button(title,()=>studio({A,modal,button,run,canCopy,workingBytes,name},mode),v.body,'studio-'+mode);
-    b.disabled=!A.state.pdfDoc;
+  function withFile(label,action,id){
+    button(label,()=>{
+      if(A.state.pdfDoc)return action();
+      const picker=modal(label);
+      const file=field(picker.body,'Choose a PDF to continue','file');file.accept='application/pdf,.pdf';
+      const actor=A.state.auth.user;
+      file.onchange=async()=>{
+        if(!file.files[0]||actor!==A.state.auth.user||!A.requirePermission('open'))return;
+        file.disabled=true;picker.status.textContent='Opening PDF…';
+        await A.openFile(file.files[0]);
+        if(!picker.backdrop.isConnected||actor!==A.state.auth.user)return;
+        if(A.state.pdfDoc){picker.backdrop.remove();action();}
+        else{file.disabled=false;picker.status.textContent='Could not open the PDF. Choose another file.';}
+      };
+    },v.body,id);
   }
+  withFile('Extract pages',openExtract,'toolExtractCopy');
+  withFile('Watermarks & page numbers',openDecoration,'toolDecoratePdf');
+  withFile('Fill PDF form',openForms,'toolFillForm');
+  for(const [mode,title] of [['ocr','Recognise text (OCR)'],['redact','Redact a copy'],['optimise','Optimise a PDF']]){
+    withFile(title,()=>studio({A,modal,button,run,canCopy,workingBytes,name},mode),'studio-'+mode);
+  }
+  const more=start=>{v.backdrop.remove();documents(start);};
+  button('Office converter',()=>more('layout'),v.body,'toolConvertPlus');
+  withFile('Rewrite, encrypt or sign',()=>more('security'),'toolSecureCopy');
+  withFile('Accessibility and PDF/A',()=>more('access'),'toolAccessCopy');
   const credit=document.createElement('p');credit.className='hint';credit.textContent='Developed by Bradz Trading Enterprises CC';v.body.appendChild(credit);
 }
 function wire(){

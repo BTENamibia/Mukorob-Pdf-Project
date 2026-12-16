@@ -2,6 +2,8 @@
 (() => {
   const REPO_VERSION_URL = 'https://raw.githubusercontent.com/BTENamibia/Mukorob-Pdf-Project/main/VERSION.txt';
   const isWindowsLocal = location.hostname === '127.0.0.1' || location.hostname === 'localhost';
+  const android=location.hostname==='appassets.androidplatform.net';
+  const web=location.protocol==='https:'&&!android&&!isWindowsLocal;
   const currentVersion = document.querySelector('meta[name="mukorob-version"]')?.content || '0.8.0';
   let latestVersion = null;
   let registration = null;
@@ -81,14 +83,24 @@
       <h3>Mukorob PDF update available</h3>
       <p>You are using <strong>v${currentVersion}</strong>. A newer release, <strong>v${v}</strong>, is available.</p>
       <p>Your local users, documents, annotations and settings are not deleted by the update. Mukorob refreshes application files while keeping browser data in place.</p>
+      ${android ? '<p>Use Download Centre for the verified Android package. Android requires installation approval and a matching signing key. Keep your existing app and backup.</p>' : ''}
       ${isWindowsLocal ? '<p><strong>Windows:</strong> close this app and run <strong>Mukorob PDF Update</strong> from your Desktop or Start Menu. Then reopen Mukorob PDF.</p>' : ''}
       <div class="mk-update-row">
         <button id="mkUpdateLater">Later</button>
-        <button id="mkUpdateNow" class="mk-update-primary">${isWindowsLocal ? "I updated — reload" : "Update now"}</button>
+        <button id="mkUpdateNow" class="mk-update-primary">${android ? "Find Android update" : isWindowsLocal ? "I updated — reload" : "Update now"}</button>
       </div>`;
     panel.querySelector('#mkUpdateLater').onclick = () => { panel.remove(); };
     panel.querySelector('#mkUpdateNow').onclick = async () => {
+      if(android){
+        panel.remove();
+        window.dispatchEvent(new CustomEvent('mukorob:updates'));
+        return;
+      }
       if (updateInProgress) return;
+      if(hasWork()){
+        panel.querySelector('p').textContent='Save your work and close open documents or forms before reloading.';
+        return;
+      }
       updateInProgress = true;
       const btn = panel.querySelector('#mkUpdateNow');
       btn.disabled = true;
@@ -115,19 +127,48 @@
     };
   }
 
+  function hasWork(){
+    const a=window.MukorobApp?.state;
+    return a?.pdfDoc||a?.pendingLaunchFiles?.length||a?.auth?.user?.authProvider==='offline'||
+      !!document.querySelector('dialog[open],.modal-backdrop:not([hidden]),#accessGate:not([hidden]),#btnLogin:disabled')||
+      (!!document.querySelector('#authModal:not([hidden])')&&
+        (!!document.querySelector('#loginUser')?.value||!!document.querySelector('#loginPassword')?.value))||
+      ['INPUT','TEXTAREA'].includes(document.activeElement?.tagName)&&document.activeElement?.id!=='loginUser';
+  }
+  async function offer(v){
+    if(!/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(v)||!newer(v,currentVersion)||updateInProgress)return;
+    latestVersion=v;
+    if(web&&!hasWork()&&'serviceWorker' in navigator&&document.visibilityState==='visible'){
+      updateInProgress=true;
+      try{
+        if(sessionStorage.getItem('mk-reload-release')!==v&&(await hostedVersion())===v){
+          await activateUpdate(v);
+          if(!hasWork()&&document.visibilityState==='visible'){
+            sessionStorage.setItem('mk-reload-release',v);
+            reloadAfterUpdate();return;
+          }
+        }
+      }catch{/* A delayed deployment or offline connection keeps the existing app usable. */}
+      finally{updateInProgress=false;}
+    }
+    showUpdate(v);
+  }
+  let checking=false;
   async function checkLatest() {
+    if(checking||!navigator.onLine)return;
+    checking=true;
     try {
       const r = await fetch(REPO_VERSION_URL + '?_=' + Date.now(), { cache: 'no-store', mode: 'cors', signal:AbortSignal.timeout(10000) });
       if (!r.ok) return;
       const v = parseVersion(await r.text());
-      if (v) { latestVersion = v; showUpdate(v); }
+      await offer(v);
     } catch (_) {
-      // Offline/local-only use: do not interrupt the application.
-    }
+      if(web)try{await offer(await hostedVersion());}catch{}
+    }finally{checking=false;}
   }
 
   async function install() {
-    if ('serviceWorker' in navigator) {
+    if (!android && 'serviceWorker' in navigator) {
       try {
         registration = await navigator.serviceWorker.getRegistration();
         registration = await navigator.serviceWorker.register('./sw.js', {updateViaCache:'none'});
@@ -140,6 +181,11 @@
     }
     await checkLatest();
     setInterval(checkLatest, 30 * 60 * 1000);
+    window.addEventListener('online',checkLatest);
+    let resume=Date.now();
+    document.addEventListener('visibilitychange',()=>{
+      if(!document.hidden&&Date.now()-resume>60000){resume=Date.now();checkLatest();}
+    });
   }
 
   window.MukorobUpdate = {

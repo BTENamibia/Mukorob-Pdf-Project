@@ -258,6 +258,10 @@ async function launch(mine){
     const rows=await rpc('reports');page('Reports','Invoicing and payments');
     hint(body,'All issued invoices and recorded receipts, grouped by currency. These figures do not include subscription charges.');
     if(!rows.length)hint(body,'No invoices yet.');
+    else btn(body,'Download sales report',async()=>{
+      const file=await salesPDF({kind:'Report',date:dateIn(0),rows:await rpc('reports')});
+      ensure();await A.saveBytesAs(file.bytes,file.name);
+    });
     for(const r of rows){
       el(body,'h4',r.currency+' · '+r.invoices+' invoices');
       const grid=el(body,'div','','mk-grid');

@@ -25,6 +25,11 @@ while ($listener.IsListening) {
     if(-not (IsLocalOrigin $ctx)){ $ctx.Response.StatusCode=403; $ctx.Response.Close(); continue }
     $path=[Uri]::UnescapeDataString($ctx.Request.Url.AbsolutePath.TrimStart('/'))
 
+    if ($path -eq 'api/convert') {
+      . (Join-Path $root 'office-convert.ps1')
+      Send-MukorobConversion $ctx $prefix.TrimEnd('/')
+      continue
+    }
     if ($path -eq 'api/ready') {
       $ctx.Response.Headers.Add('X-Mukorob-Launch','1')
       Send-Bytes $ctx ([Text.Encoding]::ASCII.GetBytes('ready')) 'text/plain'

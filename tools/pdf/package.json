@@ -1,0 +1,10 @@
+{
+  "private": true,
+  "dependencies": {
+    "@libpdf/core": "0.5.4",
+    "esbuild": "0.28.2"
+  },
+  "scripts": {
+    "build": "esbuild engine.js --bundle --format=esm --minify --target=es2022 --legal-comments=inline --outfile=../../vendor/security.mjs"
+  }
+}

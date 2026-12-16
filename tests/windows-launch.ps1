@@ -2,7 +2,13 @@
 $ErrorActionPreference='Stop'
 $folder=Join-Path $env:RUNNER_TEMP 'Mukorob PDF smoke test'
 [void][IO.Directory]::CreateDirectory($folder)
-Copy-Item -LiteralPath 'open-pdf.ps1','serve.ps1' -Destination $folder
+Copy-Item -LiteralPath 'open-pdf.ps1','serve.ps1','office-convert.ps1' -Destination $folder
+. (Join-Path $folder 'office-convert.ps1')
+$rejected=$false
+try {
+  Invoke-MukorobOfficeConversion -OfficeProgram '' -SourceBytes ([byte[]](1..8)) -Extension 'zip' -Format 'modern'
+} catch { $rejected=$_.Exception.Message -eq 'Invalid conversion request' }
+if(-not $rejected){throw 'Unexpected Office format was accepted'}
 $launcher=Join-Path $folder 'open-pdf.ps1'
 $leaf='Tax 50% #1 & [A] '+[char]0x00F6+'.PDF'
 $sample=Join-Path $folder $leaf

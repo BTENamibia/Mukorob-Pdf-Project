@@ -92,7 +92,7 @@ for(const suffix of ['192','512','maskable-512']){
 for(const apple of ['apple-touch-icon.png','apple-touch-icon-precomposed.png'])sameIcon(apple,'180');
 for(const icon of [...manifest.icons,...manifest.shortcuts.flatMap(s=>s.icons),...manifest.file_handlers.flatMap(h=>h.icons)]){
   const size=icon.sizes.split('x')[0];
-  assert.equal(icon.src,'icons/launcher-blue-'+(icon.purpose==='maskable'?'maskable-':'')+size+'.png');
+  assert.equal(icon.src,'icons/launcher-blue-'+(icon.purpose==='maskable'?'maskable-':'')+size+'.png?blue=15');
 }
 assert.match(fileBytes('index.html').toString(),/rel="apple-touch-icon" [^>]*href="apple-touch-icon\.png/);
 assert.match(fileBytes('android/app/build.gradle').toString(),/launcher-blue-maskable-512\.png/);

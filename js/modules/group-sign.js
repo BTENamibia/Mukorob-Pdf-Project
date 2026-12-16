@@ -1,3 +1,4 @@
+import {certificateForm} from './protection.js';
 import {A,panel,el,field} from './suite.js';
 const entry=A.$('#homeSign');
 const refresh=()=>entry.hidden=A.state.auth.user?.authProvider!=='supabase'||!navigator.onLine;
@@ -23,7 +24,7 @@ export async function completed(bytes,env){
       line('Mukorob Group Sign',22,bold);line('Electronic acknowledgement record · '+env.mark,13,bold);
       line('Request '+env.id,10);line('Original PDF SHA-256   '+env.digest,10);
       line('Each participant confirmed review and consent using a signed-in account.',10);
-      line('This page records typed acknowledgements. No digital certificate was applied.',10);y-=15;
+      line('These typed acknowledgements are separate from any PDF certificate signature.',10);y-=15;
     }
     line(s.name+'   /   '+s.user,11,bold);
     line([s.signature,s.initials].filter(Boolean).join('    ·    '),14,italic);
@@ -33,7 +34,8 @@ export async function completed(bytes,env){
 }
 entry.onclick=async()=>{
   if(!A.requirePermission('open'))return;
-  const {d,actor,body,btn,nav,page,ensure,run,status}=panel('Group Sign','Mukorob Share');
+  const ui=panel('Group Sign','Mukorob Share');
+  const {d,actor,body,btn,nav,page,ensure,run,status}=ui;
   const c=window.MukorobSupabase.client,uid=actor.authUserId;
   if(!c||actor.authProvider!=='supabase'){d.close();return;}
   const store=c.storage.from('mukorob-cloud');
@@ -84,6 +86,10 @@ entry.onclick=async()=>{
         if(!A.requirePermission('download'))return;
         const bytes=await completed(await load(),env);ensure();await A.saveBytesAs(bytes,env.name.replace(/\.pdf$/i,'')+' signed.pdf');
       },'primary');
+      if(env.people.length&&env.people.every(p=>p.signed)&&A.hasPermission('signature')&&A.hasPermission('download')){
+        hint(body,'The owner may certify the complete record. This does not turn participants’ typed approvals into certificate signatures.');
+        certificateForm(ui,async()=>completed(await load(),env),env.name.replace(/\.pdf$/i,'')+' certified record.pdf');
+      }
       return;
     }
     const me=env.people[0];if(me.signed)return;
@@ -107,6 +113,16 @@ entry.onclick=async()=>{
         await rpc('sign',{id,digest:env.digest,signature:sig?.value,initials:initials?.value,consent:true});
         await review(id);
       },'primary');
+      if(A.hasPermission('download')){
+        const option=btn(sign,'Use my digital certificate',async()=>{
+          option.remove();
+          hint(sign,'Create your own signed copy of the original. Return the copy via Share if requested. The group tracks typed consent separately.');
+          certificateForm({...ui,body:sign},async()=>{
+            if(seen.size!==doc.numPages)throw Error('Review each page first.');
+            await rpc('read',{id});return new Uint8Array(await load());
+          },env.name.replace(/\.pdf$/i,'')+' signed by me.pdf');
+        });
+      }
       async function draw(n){
         ensure();const p=await doc.getPage(n),raw=p.getViewport({scale:1});
         const viewport=p.getViewport({scale:Math.min(2,2000/Math.max(raw.width,raw.height))});
