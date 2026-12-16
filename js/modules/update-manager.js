@@ -1,4 +1,4 @@
-/* Mukorob PDF — reliable cross-browser/PWA/Windows update manager. */
+/* Mukorob App — reliable cross-browser/PWA/Windows update manager. */
 (() => {
   const REPO_VERSION_URL = 'https://raw.githubusercontent.com/BTENamibia/Mukorob-Pdf-Project/main/VERSION.txt';
   const isWindowsLocal = location.hostname === '127.0.0.1' || location.hostname === 'localhost';
@@ -80,11 +80,11 @@
       document.body.appendChild(panel);
     }
     panel.innerHTML = `
-      <h3>Mukorob PDF update available</h3>
+      <h3>Mukorob App update available</h3>
       <p>You are using <strong>v${currentVersion}</strong>. A newer release, <strong>v${v}</strong>, is available.</p>
       <p>Your local users, documents, annotations and settings are not deleted by the update. Mukorob refreshes application files while keeping browser data in place.</p>
       ${android ? '<p>Use Download Centre for the verified Android package. Android requires installation approval and a matching signing key. Keep your existing app and backup.</p>' : ''}
-      ${isWindowsLocal ? '<p><strong>Windows:</strong> close this app and run <strong>Mukorob PDF Update</strong> from your Desktop or Start Menu. Then reopen Mukorob PDF.</p>' : ''}
+      ${isWindowsLocal ? '<p><strong>Windows:</strong> close this app and run <strong>Mukorob App Update</strong> from your Desktop or Start Menu. Then reopen Mukorob App.</p>' : ''}
       <div class="mk-update-row">
         <button id="mkUpdateLater">Later</button>
         <button id="mkUpdateNow" class="mk-update-primary">${android ? "Find Android update" : isWindowsLocal ? "I updated — reload" : "Update now"}</button>

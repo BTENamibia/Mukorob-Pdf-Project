@@ -2,7 +2,7 @@
 $ErrorActionPreference='Stop'
 $folder=Join-Path $env:RUNNER_TEMP 'Mukorob PDF smoke test'
 [void][IO.Directory]::CreateDirectory($folder)
-Copy-Item -LiteralPath 'open-pdf.ps1','serve.ps1','office-convert.ps1' -Destination $folder
+Copy-Item -LiteralPath 'open-pdf.ps1','serve.ps1','office-convert.ps1','windows-name.ps1' -Destination $folder
 . (Join-Path $folder 'office-convert.ps1')
 $rejected=$false
 try {
@@ -10,6 +10,26 @@ try {
 } catch { $rejected=$_.Exception.Message -eq 'Invalid conversion request' }
 if(-not $rejected){throw 'Unexpected Office format was accepted'}
 $launcher=Join-Path $folder 'open-pdf.ps1'
+# Exercise the display-name migration only against synthetic shortcuts.
+$shell=New-Object -ComObject WScript.Shell
+$oldLink=Join-Path $folder 'Mukorob PDF.lnk'
+$unrelated=Join-Path $folder 'Mukorob PDF Update.lnk'
+foreach ($file in @($oldLink,$unrelated)) {
+  $link=$shell.CreateShortcut($file)
+  $link.TargetPath=Join-Path $PSHOME 'powershell.exe'
+  $link.WorkingDirectory=$folder
+  $link.Arguments='-NoProfile -File "'+$launcher+'"'
+  $link.Save()
+}
+$rename=Join-Path $folder 'windows-name.ps1'
+& $rename -ShortcutFolders $folder -ShortcutsOnly
+& $rename -ShortcutFolders $folder -ShortcutsOnly
+$newLink=Join-Path $folder 'Mukorob App.lnk'
+if ((Test-Path -LiteralPath $oldLink) -or -not (Test-Path -LiteralPath $newLink) -or -not (Test-Path -LiteralPath $unrelated)) {
+  throw 'Shortcut upgrade changed the wrong files'
+}
+if ($shell.CreateShortcut($newLink).Arguments -ne $link.Arguments) {throw 'Shortcut arguments changed'}
+Write-Host 'Windows shortcut migration passed.'
 $leaf='Tax 50% #1 & [A] '+[char]0x00F6+'.PDF'
 $sample=Join-Path $folder $leaf
 [IO.File]::WriteAllText($sample,'%PDF-1.7 dummy handoff')

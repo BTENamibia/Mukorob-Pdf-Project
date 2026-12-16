@@ -21,7 +21,7 @@ try {
       Start-Sleep -Milliseconds 250
       if (Test-MukorobListener) {break}
       if ($server.HasExited -or [DateTime]::UtcNow -ge $deadline) {
-        throw 'Mukorob PDF could not start its local reader. After updating, restart Windows once to close the old reader, then try again.'
+        throw 'Mukorob App could not start its local reader. After updating, restart Windows once to close the old reader, then try again.'
       }
     } while ($true)
   }
@@ -39,12 +39,16 @@ try {
     $url=$base+'#launch='+$ticket
   }
   if ($ReturnUrl) {return $url}
+  # Older file-only updaters leave registered display names and shortcuts in place.
+  if ($PSScriptRoot -eq (Join-Path $env:LOCALAPPDATA 'Mukorob PDF')) {
+    try { & (Join-Path $PSScriptRoot 'windows-name.ps1') } catch { Write-Verbose $_.Exception.Message }
+  }
   $edge=Get-Command msedge.exe -ErrorAction SilentlyContinue
   if ($edge) { Start-Process -FilePath $edge.Source -ArgumentList ('--app='+$url) }
   else { Start-Process -FilePath $url }
 } catch {
   if ($ReturnUrl) {throw}
   Add-Type -AssemblyName PresentationFramework
-  [void][System.Windows.MessageBox]::Show($_.Exception.Message,'Mukorob PDF','OK','Warning')
+  [void][System.Windows.MessageBox]::Show($_.Exception.Message,'Mukorob App','OK','Warning')
   exit 1
 }

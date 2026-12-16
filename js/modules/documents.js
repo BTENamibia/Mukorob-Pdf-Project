@@ -63,7 +63,7 @@ async function working(){
 }
 export function documents(start){
   if(!A.requirePermission('open'))return;
-  const ui=panel('Office documents','Mukorob PDF · on this device');
+  const ui=panel('Office documents','Mukorob App · on this device');
   const {d,body,nav,btn,page,ensure,run,status}=ui;
   const original=A.state.pdfDoc;
   const base=(A.state.fileName||'Document').replace(/\.pdf$/i,'');

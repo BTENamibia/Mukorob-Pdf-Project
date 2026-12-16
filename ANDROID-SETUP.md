@@ -1,21 +1,14 @@
-# Mukorob PDF — Android setup
+# Mukorob App on Android
 
-Mukorob PDF is packaged as a Progressive Web App (PWA), so Android users do not need a separate APK for the normal internal deployment.
+The app uses the blue Mukorob M. Version 0.15.1 changes the display name from Mukorob PDF to **Mukorob App**. Your sign-in and the existing app address stay the same.
 
-## Recommended Bradz deployment
-1. Publish the `mukorob-pdf-app` folder at a Bradz-controlled **HTTPS** address, for example `https://pdf.btenamibia.com/`.
-2. Open the address in Chrome on the Android phone.
-3. Sign in with the staff user ID and password created by Super Admin.
-4. Use Chrome menu → **Add to Home screen** / **Install app**.
-5. Open Mukorob PDF from the new home-screen icon. The session remains active until the user logs out.
+## Installed web app or home screen shortcut
 
-## Mobile capabilities
-- PDF open/read, search and selectable text
-- zoom and page navigation
-- print where Android/browser printing is available
-- annotations, e-signature and company stamp according to permissions
-- staff login and persistent session
-- recent-file management
+1. Save open work and reopen the existing app online. In Download Centre, check for version 0.15.1 or later.
+2. If Chrome offers to update the app name, confirm the name and the site address. A shortcut can retain the title it was given when first pinned.
+3. To add a shortcut, open [Mukorob App](https://btenamibia.github.io/Mukorob-Pdf-Project/) in the same Chrome profile. Choose **Add to Home screen** or **Install app**. If Chrome offers a name field, enter **Mukorob App**.
+4. Verify that you can sign in and see your saved work. Keep your original installation and browser data.
 
-## Important
-For real multi-device Bradz accounts and organisation-wide Super Admin security, deploy Mukorob PDF behind HTTPS with the future Mukorob authentication/API service. The current v0.5 local account layer is designed for controlled internal pilot use and stores account data locally on each installation/device.
+## Android test APK
+
+Use **Download Centre → Check available downloads**. The package ID remains com.mukorob.pdf. Android requires the same signing key for an in-place upgrade. If a test build has a different key, keep your existing installation and use the web app for testing. Avoid clearing storage or uninstalling to change the displayed name. Local drafts are specific to each installation.

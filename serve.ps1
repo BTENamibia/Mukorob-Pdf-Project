@@ -5,7 +5,7 @@ $prefix="http://127.0.0.1:$Port/"
 $listener = New-Object System.Net.HttpListener
 $listener.Prefixes.Add($prefix)
 $listener.Start()
-Write-Output "Mukorob PDF local server: $prefix"
+Write-Output "Mukorob App local server: $prefix"
 
 function Send-Bytes($ctx,[byte[]]$bytes,$contentType){
   $ctx.Response.ContentType=$contentType

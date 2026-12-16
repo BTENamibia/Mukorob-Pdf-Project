@@ -1,5 +1,5 @@
 /**
- * Mukorob PDF — BTE Namibia Branding System (Issue #6)
+ * Mukorob App — BTE Namibia Branding System (Issue #6)
  * 
  * FIXED: Complete branding integration
  * - Responsive logo scaling for Windows & Mobile
@@ -11,9 +11,9 @@
 const BrandingSystem = (() => {
   // Default BTE Namibia branding
   const DEFAULT_BRANDING = {
-    appName: 'Mukorob PDF',
+    appName: 'Mukorob App',
     tagline: 'Bradz Internal Workspace',
-    logoUrl: 'icons/mukorob-pdf-logo.jpg',
+    logoUrl: 'icons/mukorob-blue-192.png',
     primaryColor: '#E2A321',    // Mukorob gold
     accentColor: '#0B4F8A',     // Mukorob navy
     backgroundColor: '#071A33', // Mukorob dusk
@@ -66,6 +66,9 @@ const BrandingSystem = (() => {
    */
   function applyBrandingToDom(branding) {
     try {
+      if (branding.appName === 'Mukorob PDF' || branding.appName === 'Mukorob PDF App') {
+        branding = { ...branding, appName: DEFAULT_BRANDING.appName };
+      }
       // Brand name & tagline
       const brandName = document.getElementById('brandName');
       const brandTag = document.getElementById('brandTag');

@@ -23,7 +23,7 @@ assert.equal(decorated.getPageCount(),2);assert.equal(decorated.getPage(1).getRo
 await assert.rejects(()=>decoratePdf(lib,bytes,{numbering:true,start:0}));
 const png=fs.readFileSync(new URL('../icons/mukorob-blue-192.png',import.meta.url));
 const imagePdf=await lib.PDFDocument.load(await imagesToPdf(lib,[{type:'image/png',bytes:png},{type:'image/png',bytes:png}]));
-assert.equal(imagePdf.getPageCount(),2);assert.equal(imagePdf.getCreator(),'Mukorob PDF · Bradz Trading Enterprises CC');
+assert.equal(imagePdf.getPageCount(),2);assert.equal(imagePdf.getCreator(),'Mukorob App · Bradz Trading Enterprises CC');
 await assert.rejects(()=>imagesToPdf(lib,[]));await assert.rejects(()=>imagesToPdf(lib,[{type:'text/plain',bytes:png}]));
 const contents=page=>{
  const c=page.node.Contents();const streams=c instanceof lib.PDFArray?c.asArray().map(x=>page.doc.context.lookup(x)):[c];
