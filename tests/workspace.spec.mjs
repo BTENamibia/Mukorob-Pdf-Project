@@ -30,8 +30,8 @@ test.beforeEach(async({page})=>{
       }
     }};
   });
-  await page.addScriptTag({path:'js/modules/support.js'});
-  await page.addScriptTag({path:'js/modules/cloud.js'});
+  await page.addScriptTag({url:new URL('js/modules/support.js',page.url()).href});
+  await page.addScriptTag({url:new URL('js/modules/cloud.js',page.url()).href});
   page.on('dialog',dialog=>dialog.accept());
 });
 async function openCloud(page){
@@ -65,11 +65,13 @@ test('Publish only to the selected department',async({page})=>{
 });
 test('Admin permissions require read and preserve unrelated grants',async({page})=>{
   const source=fs.readFileSync('js/modules/supabase-auth.js','utf8');
-  await page.addScriptTag({content:`
+  const url=new URL('workspace-permissions-fixture.js',page.url()).href;
+  await page.route(url,route=>route.fulfill({contentType:'application/javascript',body:`
     const client=window.MukorobSupabase.client,refreshCentralUsers=async()=>{};
     window.member.permissions.print=true;
     ${source.slice(source.indexOf('async function workspacePermissions'),source.indexOf('async function refreshCentralUsers'))}
-    workspacePermissions({id:'staff',user_id:'test'},window.member);`});
+    workspacePermissions({id:'staff',user_id:'test'},window.member);`}));
+  await page.addScriptTag({url});
   const d=page.locator('dialog[open]');
   await expect(d.getByLabel('Finance')).toBeChecked();
   await d.getByLabel('Read company documents').uncheck();

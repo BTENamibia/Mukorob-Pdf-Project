@@ -1,4 +1,4 @@
-#define MyAppVersion "0.15.1"
+#define MyAppVersion "0.15.2"
 #define MyAppName "Mukorob App"
 [Setup]
 AppId={{F5A4A5E6-18C8-4B0E-B553-A8BA9904A351}

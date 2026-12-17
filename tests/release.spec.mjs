@@ -30,16 +30,15 @@ test('English OCR uses verified engine assets and produces selectable text',asyn
     'tesseract-core-lstm.wasm.js':'tesseract.js-core/tesseract-core-lstm.wasm.js',
     'eng.traineddata.gz':'@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz'
   };
-  const requests=[];
-  await page.route('https://cdn.jsdelivr.net/**',route=>{
-    const key=route.request().url().split('/').pop();
-    requests.push(route.request().method());
-    return route.fulfill({body:fs.readFileSync('node_modules/'+files[key]),headers:{'Access-Control-Allow-Origin':'*'}});
-  });
+  for(const [file,source] of Object.entries(files)){
+    expect(fs.readFileSync('vendor/ocr/'+file).equals(fs.readFileSync('node_modules/'+source))).toBe(true);
+  }
+  const external=[];
+  page.on('request',req=>{if(req.url().includes('cdn.jsdelivr.net'))external.push(req.url());});
   await sheet(page,'ocr');await page.locator('#mkSaveStudio').click();
   const result=await saved(page);
   expect(result.text).toMatch(/MUKOROB\s*TEST/i);
-  expect(requests).toEqual(['GET','GET','GET','GET']);
+  expect(external).toEqual([]);
 });
 test('Redaction removes original content and metadata and overwrites marked pixels',async({page})=>{
   await sheet(page,'redact');
@@ -107,8 +106,8 @@ test('Download Centre only offers artifacts for a successful matching revision',
   await page.route('https://api.github.com/**',route=>{
     const run={head_branch:'main',event:'push',conclusion:'success',head_sha:'verified',id:90};
     if(route.request().url().includes('artifacts'))return route.fulfill({json:{artifacts:[
-      {name:'mukorob-pdf-windows-v0.15.1-test',expired:false,id:10,size_in_bytes:1024},
-      {name:'mukorob-pdf-android-v0.15.1-debug',expired:true,id:11}
+      {name:'mukorob-pdf-windows-v0.15.2-test',expired:false,id:10,size_in_bytes:1024},
+      {name:'mukorob-pdf-android-v0.15.2-debug',expired:true,id:11}
     ]}});
     return route.fulfill({json:{workflow_runs:route.request().url().includes('native-build')?[{...run,id:89,head_sha:'untested'},run]:[run]}});
   });

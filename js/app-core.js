@@ -556,6 +556,11 @@ async function fitPage() {
   setScale(Math.min(Math.max(240,$('#viewer').clientWidth-40)/viewport.width,Math.max(240,$('#viewer').clientHeight-40)/viewport.height));
 }
 
+function libraryError(error,fallback){
+  return error?.message==='Unknown Mukorob store: user-documents'
+    ? 'This older profile needs a library upgrade. Keep your browser data and use Save to PC for now.'
+    : fallback;
+}
 async function saveToDocumentLibrary(){
   if(!canExportWorkingPdf()||!state.fileBytesForExport)return;
   const owner=currentUserId(), hash=state.fileHash, name=state.fileName;
@@ -567,7 +572,7 @@ async function saveToDocumentLibrary(){
     if(!bytes||owner!==currentUserId()||hash!==state.fileHash)throw Error('Document or account changed.');
     await MukorobDB.put('user-documents',{docId:owner+'::'+crypto.randomUUID(),userId:owner,name,sourceHash:hash,bytes:new Blob([bytes],{type:'application/pdf'}),workingSource,workingAnnotations,workingRotations,savedAt:Date.now(),kind:'pdf-snapshot'});
     toast('Saved a PDF snapshot to My Saved Documents on this device.');
-  }catch(e){console.error(e);toast('Library save failed. Save a copy to your PC.');}
+  }catch(e){console.error(e);toast(libraryError(e,'Library save failed. Save a copy to your PC.'),8000);}
 }
 async function openSavedDocuments(){
   if(!state.auth.user||!requirePermission('open'))return;
@@ -639,7 +644,7 @@ async function openSavedDocuments(){
       };
     }if(!list.children.length)add('p','No matching saved documents.',list);};
     search.oninput=render;render();
-  }catch(e){add('p','Unable to load saved documents.',list);}
+  }catch(e){add('p',libraryError(e,'Unable to load saved documents.'),list);}
 }
 document.addEventListener('click',e=>{if(e.target.closest('#btnSavedDocuments'))openSavedDocuments();});
 function showSaveOptions(){

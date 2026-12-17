@@ -3,6 +3,16 @@ $ErrorActionPreference='Stop'
 $folder=Join-Path $env:RUNNER_TEMP 'Mukorob PDF smoke test'
 [void][IO.Directory]::CreateDirectory($folder)
 Copy-Item -LiteralPath 'open-pdf.ps1','serve.ps1','office-convert.ps1','windows-name.ps1' -Destination $folder
+Copy-Item -LiteralPath 'index.html' -Destination $folder
+[void][IO.Directory]::CreateDirectory((Join-Path $folder 'vendor'))
+Copy-Item -LiteralPath 'vendor/security.mjs','vendor/sRGB.icc' -Destination (Join-Path $folder 'vendor')
+# Real files keep a missing fixture from being mistaken for access control.
+$private=@('supabase/functions/mukorob-admin/index.ts','.git/config','docs/continuation.md','vendor/.hidden','vendor/tests/sample.js')
+foreach($item in $private){
+  $file=Join-Path $folder $item
+  [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($file))
+  [IO.File]::WriteAllText($file,'private fixture')
+}
 . (Join-Path $folder 'office-convert.ps1')
 $rejected=$false
 try {
@@ -50,3 +60,20 @@ $url=& $launcher $sample -ReturnUrl
 $second=Send-Launch ($url.Split('=')[-1])
 if ($second.StatusCode -ne 200) {throw 'Second launch failed'}
 Write-Host 'Windows launch passed with spaces, Unicode, special characters, repeat open and one-time delivery.'
+
+foreach($item in (@('index.html','vendor/security.mjs','vendor/sRGB.icc')+$private)){
+  try {
+    $response=Invoke-WebRequest -Uri ('http://127.0.0.1:8787/'+$item) -UseBasicParsing
+  } catch {
+    $response=$_.Exception.Response
+    if(-not $response){throw}
+  }
+  if($item -in $private){
+    if([int]$response.StatusCode -notin @(403,404)){throw "Unexpected access to $item"}
+  } elseif([int]$response.StatusCode -ne 200){throw "Cannot read $item"}
+  if($response.Headers['X-Content-Type-Options'] -ne 'nosniff' -or
+     $response.Headers['X-Frame-Options'] -ne 'DENY' -or
+     $response.Headers['Referrer-Policy'] -ne 'no-referrer'){throw "Missing security headers on $item"}
+  if($item -eq 'vendor/sRGB.icc' -and $response.Headers['Content-Type'] -ne 'application/vnd.iccprofile'){throw 'Incorrect ICC type'}
+}
+Write-Host 'Runtime files, blocked paths and security headers passed.'

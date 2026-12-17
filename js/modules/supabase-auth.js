@@ -10,7 +10,7 @@ import {remember,forget,trusted,unlock} from './offline.js';
   let client = null;
   async function initSupabase() {
     if (window.supabase?.createClient) { client = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY); return client; }
-    const mod = await import('https://esm.sh/@supabase/supabase-js@2');
+    const mod = await import('../../vendor/supabase.min.mjs');
     client = mod.createClient(SUPABASE_URL, SUPABASE_KEY);
     return client;
   }
@@ -99,6 +99,7 @@ import {remember,forget,trusted,unlock} from './offline.js';
             });
             const payload=await res.json().catch(()=>({}));
             if (!res.ok) throw new Error(payload.error || 'Central Super Admin activation failed.');
+            reportAuditWarning(payload);
             localStorage.setItem(bootstrapAttemptKey, 'activated');
             const signedIn = await client.auth.signInWithPassword({email:centralEmail(normalized),password});
             data = signedIn.data;
@@ -193,6 +194,9 @@ import {remember,forget,trusted,unlock} from './offline.js';
     }
   }
 
+  function reportAuditWarning(payload){
+    if(payload.auditWarning)window.alert('Change saved. The central audit entry failed. Record this change manually and contact support.');
+  }
   async function centralRequest(body) {
     if (!client) throw new Error('Mukorob Central Administration is still loading. Please try again.');
     const actor=A.state.auth.user;
@@ -214,6 +218,7 @@ import {remember,forget,trusted,unlock} from './offline.js';
     const payload=await res.json().catch(()=>({}));
     if(actor!==A.state.auth.user)throw Error('Account changed. Sign in again to check the result.');
     if(!res.ok||!payload.ok) throw new Error(payload.error || 'Mukorob central administration request failed.');
+    reportAuditWarning(payload);
     return payload;
   }
 
@@ -274,7 +279,7 @@ import {remember,forget,trusted,unlock} from './offline.js';
     if(u.role==='admin')roles.push(['admin','Administrator']);
     const role=field('Account role',u.role,'',roles);
     const status=field('Account status',String(u.active),'',[['true','Active'],['false','Disabled']]);
-    make(form,'p','Disabling blocks future app sign-ins. Files and existing company assignments are preserved. Each company has separate PDF permissions.');
+    make(form,'p','Disabling blocks future central sign-ins. Trusted devices can still unlock local documents offline until they reconnect and verify access or the seven-day unlock expires. Files and company assignments are preserved.');
     submit('Save user',()=>{
       if(!name.value.trim())throw Error('Enter a name.');
       if((role.value!==u.role||status.value!==String(u.active))&&!confirm('Change role or sign-in status for '+u.user_id+'?'))return;
@@ -585,6 +590,7 @@ import {remember,forget,trusted,unlock} from './offline.js';
     const perms = {};
     document.querySelectorAll('#permissionChecks input').forEach(c=>perms[c.dataset.permission]=c.checked);
     if (!id || !fullName || !password || !organizationId) return A.toast('User ID, staff name, temporary password and company are required.');
+    if(password.length<12||password.length>72)return A.toast('Use a temporary password of 12 to 72 characters.');
     try {
       A.toast('Registering central Mukorob user…');
       const body=await centralRequest({action:'create_user',userId:id,fullName,password,role,organizationId,permissions:perms});
@@ -609,9 +615,10 @@ import {remember,forget,trusted,unlock} from './offline.js';
     go.onclick=async()=>{go.disabled=true;try{
       if(A.state.auth.user?.id!==u.id)throw Error('Account changed. Reopen activation.');
       if(await A.hashPassword(pw.value,local.passwordSalt)!==local.passwordHash)throw Error('Existing password is incorrect.');
-      if(pw.value.length<8||!code.value.trim())throw Error('An activation code and password of at least 8 characters are required.');
+      if(pw.value.length<12||pw.value.length>72||!code.value.trim())throw Error('An activation code and password of 12 to 72 characters are required.');
       const res=await fetch(SUPABASE_URL+'/functions/v1/mukorob-admin',{method:'POST',headers:{'Content-Type':'application/json','apikey':SUPABASE_KEY},body:JSON.stringify({action:'bootstrap_superadmin',bootstrapToken:code.value.trim(),userId:A.normalizeId(u.id),fullName:local.fullName||'Super Admin',password:pw.value})});
       const result=await res.json();if(!res.ok||!result.ok)throw Error(result.error||'Activation failed.');
+      reportAuditWarning(result);
       await centralLogin(u.id,pw.value);if(A.state.auth.user?.authProvider!=='supabase')throw Error('Account created but central sign-in failed. Sign in again.');
       localStorage.setItem('mukorob-central-superadmin-bootstrap-v2','activated');d.close();A.toast('Central Super Admin activated.');
     }catch(e){status.textContent=e.message;}finally{go.disabled=false;}};
@@ -656,7 +663,7 @@ import {remember,forget,trusted,unlock} from './offline.js';
       const go=add('button','Register centrally',row),status=add('p','Local only',row);status.setAttribute('role','status');
       go.onclick=async()=>{go.disabled=true;try{
         await verify();if(!d.open)throw Error('Migration closed.');
-        if(!company.value||password.value.length<12)throw Error('Choose a company and a password of at least 12 characters.');
+        if(!company.value||password.value.length<12||password.value.length>72)throw Error('Choose a company and a password of 12 to 72 characters.');
         const selected=Object.keys(permissions).filter(key=>permissions[key].checked);
         const review=[u.id,company.selectedOptions[0].textContent,role.selectedOptions[0].textContent, 'Permissions: '+(selected.join(', ')||'None')];
         if(!confirm('Register this central account?\n'+review.join('\n')+'\nLocal records will remain unchanged.'))return;

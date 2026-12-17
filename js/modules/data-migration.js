@@ -28,7 +28,7 @@
     if(Array.isArray(v))return v.map(deserialise);
     return Object.fromEntries(Object.entries(v).map(([k,x])=>[k,deserialise(x)]));
   }
-  async function key(password,salt){const m=await crypto.subtle.importKey('raw',new TextEncoder().encode(password),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:ITERATIONS,hash:'SHA-256'},m,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);}
+  async function key(password,salt,iterations=ITERATIONS){const m=await crypto.subtle.importKey('raw',new TextEncoder().encode(password),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations,hash:'SHA-256'},m,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);}
   async function collect(){const out={};for(const [store,rows] of Object.entries(await DB().snapshot()))out[store]=await Promise.all(rows.map(serialise));return{schema:3,stores:out};}
   async function createBackup(password){
     if(APP()?.state?.auth?.user?.role!=='superadmin')throw new Error('Super Admin authentication required.');
@@ -43,18 +43,23 @@
     const actor=APP().state.auth.user;
     const users=await DB().getAll('users');
     if(allowFirstRun&&users.length)throw Error('Use the signed-in Super Admin restore option for this installation.');
-    if(APP()?.state?.auth?.user?.role!=='superadmin')throw new Error('Super Admin authentication required.');
+    // importSnapshot also checks the live user count inside its write transaction.
+    const authorized=()=>allowFirstRun
+      ? users.length===0 && actor===null && APP()?.state?.auth?.user===null
+      : actor===APP().state.auth.user && actor?.role==='superadmin';
+    if(!authorized())throw Error('Super Admin authentication required.');
     let env;try{env=JSON.parse(text);}catch(_){throw new Error('Backup file is not valid JSON.');}
-    if(env.format!=='mukorob-local-backup'||!env.salt||!env.iv||!env.ciphertext)throw new Error('Invalid or incomplete Mukorob backup file.');
-    let plain;try{plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(env.iv)},await key(password,unb64(env.salt)),unb64(env.ciphertext));}catch(_){throw new Error('Backup password is incorrect or the backup file is damaged.');}
+    if(env?.format!=='mukorob-local-backup'||!env.salt||!env.iv||!env.ciphertext)throw new Error('Invalid or incomplete Mukorob backup file.');
+    const iterations=Number.isSafeInteger(env.iterations)&&env.iterations>0
+      ? Math.max(100000,Math.min(2000000,env.iterations)) : ITERATIONS;
+    let plain;try{plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(env.iv)},await key(password,unb64(env.salt),iterations),unb64(env.ciphertext));}catch(_){throw new Error('Backup password is incorrect or the backup file is damaged.');}
     let payload;try{payload=JSON.parse(new TextDecoder().decode(plain));}catch(_){throw new Error('Backup payload is unreadable.');}
-    if(payload.format!=='mukorob-local-backup'||!payload.database?.stores)throw new Error('Invalid Mukorob backup payload.');
+    if(payload?.format!=='mukorob-local-backup'||!payload.database?.stores)throw new Error('Invalid Mukorob backup payload.');
     const data=payload.database.stores;
     const known=await DB().stores();
     if(!Array.isArray(data.users)||Object.keys(data).some(k=>!known.includes(k)||!Array.isArray(data[k])))
       throw Error('Incompatible backup. No records imported.');
     const decoded=Object.fromEntries(Object.entries(data).map(([k,rows])=>[k,rows.map(deserialise)]));
-    const authorized=()=>actor===APP().state.auth.user&&actor?.role==='superadmin';
     if(!authorized())throw Error('Sign in again as Super Admin.');
     return {decoded,authorized,env,existing:users.length};
   }
@@ -90,9 +95,12 @@
       q('#mkChooseRestore').onclick=()=>q('#mkRestoreFile').click();
       q('#mkRestoreFile').onchange=async e=>{const f=e.target.files?.[0],st=q('#mkMigrationStatus');if(!f)return;const pass=q('#mkBackupPassword').value;if(!pass){st.textContent='Enter the backup password first.';e.target.value='';return;}if(!confirm('Restore this trusted Mukorob backup into the current browser? Continue?')){e.target.value='';return;}await doRestore(f,pass,st,false);e.target.value='';};
     }
-    // First-run migration path: Chrome may have zero users, so the owner must be able to restore the Avast backup without creating a replacement Super Admin.
-    const bootstrap=document.querySelector('#bootstrapView');
-    if(bootstrap&&!document.querySelector('#mkFirstRunRestore')){const wrap=document.createElement('div');wrap.id='mkFirstRunRestore';wrap.innerHTML=`<div style="margin-top:18px;padding-top:14px;border-top:1px solid rgba(255,255,255,.12)"><strong>Already have a Mukorob installation?</strong><p class="hint">Restore an encrypted backup from another browser instead of creating a new Super Admin.</p><label>Backup password<input id="mkFirstRunPassword" type="password" autocomplete="new-password" placeholder="Your backup password"></label><button class="text-btn" id="mkFirstRunChoose">Restore existing Mukorob backup</button><input id="mkFirstRunFile" type="file" accept="application/json,.json" hidden><p class="error" id="mkFirstRunStatus" hidden></p></div>`;bootstrap.appendChild(wrap);q('#mkFirstRunChoose').onclick=()=>q('#mkFirstRunFile').click();q('#mkFirstRunFile').onchange=async e=>{const f=e.target.files?.[0],st=q('#mkFirstRunStatus');if(!f)return;st.hidden=false;await doRestore(f,q('#mkFirstRunPassword').value,st,true);e.target.value='';};}
+    // Fresh installations show sign-in. Keep local owner creation hidden.
+    const bootstrap=document.querySelector('#loginView');
+    if(bootstrap&&!document.querySelector('#mkFirstRunRestore')){const wrap=document.createElement('details');wrap.id='mkFirstRunRestore';
+      wrap.hidden=true;
+      DB().getAll('users').then(users=>{wrap.hidden=users.length!==0;}).catch(()=>{});
+      wrap.innerHTML=`<summary>Restore an encrypted backup</summary><div style="margin-top:18px;padding-top:14px;border-top:1px solid rgba(255,255,255,.12)"><strong>Already have a Mukorob installation?</strong><p class="hint">Only use a backup you trust. Matching records on this device will be replaced.</p><label>Backup password<input id="mkFirstRunPassword" type="password" autocomplete="new-password" placeholder="Your backup password"></label><button class="text-btn" id="mkFirstRunChoose">Restore existing Mukorob backup</button><input id="mkFirstRunFile" type="file" accept="application/json,.json" hidden><p class="error" id="mkFirstRunStatus" hidden></p></div>`;bootstrap.appendChild(wrap);q('#mkFirstRunChoose').onclick=()=>q('#mkFirstRunFile').click();q('#mkFirstRunFile').onchange=async e=>{const f=e.target.files?.[0],st=q('#mkFirstRunStatus');if(!f)return;st.hidden=false;await doRestore(f,q('#mkFirstRunPassword').value,st,true);e.target.value='';};}
   }
   function visibility(){const admin=APP()?.state?.auth?.user?.role==='superadmin',b=document.querySelector('#mkMigrationBtn'),p=document.querySelector('#mkMigrationPanel');if(b)b.style.display=admin?'inline-flex':'none';if(!admin&&p){p.hidden=true;q('#mkBackupPassword').value='';q('#mkMigrationStatus').textContent='';}}
   window.addEventListener('DOMContentLoaded',()=>{const t=setInterval(()=>{if(!window.MukorobApp)return;clearInterval(t);ensureUI();visibility();setInterval(visibility,1000);},25);});

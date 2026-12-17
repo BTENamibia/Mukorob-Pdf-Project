@@ -1,4 +1,10 @@
-# Mukorob App v0.15.1 · Free Testing Mode
+# Mukorob App v0.15.2 · Free Testing Mode
+
+[Review the security changes, verification commands and release checklist](docs/RELEASE-0.15.2.md)
+
+This release candidate restores encrypted backups from sign-in on empty installations, restricts Windows file serving, bundles the authentication client and English OCR, and improves cached startup and offline unlock. The central administration function requires separate review before deployment.
+
+## Mukorob App v0.15.1 · Free Testing Mode
 
 [Open Mukorob App](https://btenamibia.github.io/Mukorob-Pdf-Project/) · [Mobile setup](ANDROID-SETUP.md)
 
