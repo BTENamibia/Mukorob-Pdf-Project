@@ -1,7 +1,8 @@
 {
   "name": "mukorob-pdf",
   "private": true,
-  "version": "0.15.1",
+  "version": "0.15.2",
+  "engines": { "node": ">=24" },
   "scripts": {
     "test": "node tests/smoke-test.mjs && node tests/document-workflows-test.mjs && node tests/draft-recovery-test.mjs && node tests/scanner-module-test.mjs && node tests/workspace-policy-test.mjs && node tests/admin-actions-test.mjs && node tests/office-policy-test.mjs && node tests/precision-test.mjs",
     "test:browser": "playwright test"

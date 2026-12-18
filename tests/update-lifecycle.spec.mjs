@@ -9,8 +9,14 @@ function oldFile(file){
 }
 async function fixture(useNewUpdater=false,stuckWorker=false){
  let deployed=false,latest='0.9.2',marker='0.9.2',pinned=stuckWorker;
+ // Hold static responses longer than the old timeout, while navigation is still live.
+ const held=[];
+ let slow=false;
  const server=http.createServer((req,res)=>{
   const file=decodeURIComponent(new URL(req.url,'http://local').pathname).replace(/^\//,'')||'index.html';
+  if(slow&&['js/db.js','js/modules/update-manager.js'].includes(file)){
+   held.push({res,file});return;
+  }
   let body;
   if(file==='latest.txt') body=latest;
   else if(file==='index.html')body=`<!doctype html><head>${deployed?'<meta name="mukorob-version" content="0.9.2">':''}</head><body><h1>${deployed?marker:'0.8.0'}</h1><script src="js/db.js"></script><script src="js/modules/update-manager.js"></script></body>`;
@@ -25,7 +31,7 @@ async function fixture(useNewUpdater=false,stuckWorker=false){
   res.setHeader('Cache-Control','no-store');res.end(body);
  });
  await new Promise(resolve=>server.listen(0,'0.0.0.0',resolve));
- return {url:`http://127.0.0.2:${server.address().port}/`,deploy(){deployed=true;},releaseWorker(){pinned=false;},marker(v){marker=v;},latest(v){latest=v;},close(){server.closeAllConnections();return new Promise(resolve=>server.close(resolve));}};
+ return {url:`http://127.0.0.2:${server.address().port}/`,deploy(){deployed=true;},slow(){slow=true;},held,releaseWorker(){pinned=false;},marker(v){marker=v;},latest(v){latest=v;},close(){server.closeAllConnections();return new Promise(resolve=>server.close(resolve));}};
 }
 async function seed(page){
  await page.evaluate(async()=>{
@@ -143,5 +149,24 @@ test('full cache storage does not discard a successful app download',async({page
   host.marker('Fresh app despite full storage');
   await page.reload();await expect(page.locator('h1')).toHaveText('Fresh app despite full storage');
   await preserved(page);
+ }finally{await host.close();}
+});
+
+test('Slow 3G reopen uses cached scripts immediately and revalidates in the background',async({page})=>{
+ const host=await fixture();host.deploy();
+ try{
+  await page.goto(host.url);await page.waitForFunction(()=>navigator.serviceWorker.controller);
+  host.slow();
+  const cdp=await page.context().newCDPSession(page);
+  await cdp.send('Network.enable');
+  await cdp.send('Network.emulateNetworkConditions',{offline:false,latency:400,downloadThroughput:50000,uploadThroughput:50000,connectionType:'cellular3g'});
+  await page.reload({waitUntil:'domcontentloaded',timeout:6000});
+  expect(await page.evaluate(()=>!!window.MukorobUpdate&&typeof MukorobDB==='object')).toBe(true);
+  await expect.poll(()=>host.held.length).toBeGreaterThanOrEqual(2);
+  const refreshed=host.held.find(r=>r.file==='js/db.js');
+  refreshed.res.setHeader('Content-Type','application/javascript');
+  refreshed.res.end('/* refreshed */');
+  await expect.poll(()=>page.evaluate(async()=>(await caches.match(new URL('js/db.js',location.href)))?.text())).toBe('/* refreshed */');
+  await cdp.detach();
  }finally{await host.close();}
 });

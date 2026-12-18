@@ -24,8 +24,8 @@ jobs:
       - name: Upload Windows test installer
         uses: actions/upload-artifact@v4
         with:
-          name: mukorob-pdf-windows-v0.15.1-test
-          path: dist/Mukorob-App-Setup-v0.15.1.exe
+          name: mukorob-pdf-windows-v0.15.2-test
+          path: dist/Mukorob-App-Setup-v0.15.2.exe
           if-no-files-found: error
   android:
     runs-on: ubuntu-latest
@@ -42,9 +42,19 @@ jobs:
           gradle-version: '8.9'
       - name: Compile and sign Android debug APK for testing
         run: gradle -p android :app:assembleDebug --no-daemon --stacktrace
+      - name: Check the packaged English OCR language file
+        run: |
+          python3 - <<'PY'
+          import gzip, pathlib, zipfile
+          path = 'vendor/ocr/eng.traineddata'
+          with zipfile.ZipFile('android/app/build/outputs/apk/debug/app-debug.apk') as apk:
+              data = apk.read('assets/app/' + path)
+              if data != gzip.decompress(pathlib.Path(path + '.gz').read_bytes()):
+                  raise SystemExit('Incorrect English OCR data in the Android app')
+          PY
       - name: Upload Android test APK
         uses: actions/upload-artifact@v4
         with:
-          name: mukorob-pdf-android-v0.15.1-debug
+          name: mukorob-pdf-android-v0.15.2-debug
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error

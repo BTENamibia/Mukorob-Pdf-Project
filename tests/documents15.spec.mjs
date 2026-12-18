@@ -81,7 +81,7 @@ test('Mobile update checks use a new icon and respect active work and native ins
   const source=fs.readFileSync('js/modules/update-manager.js','utf8');
   const manifest=JSON.parse(fs.readFileSync('manifest.webmanifest','utf8'));
   expect(manifest.id).toBe(manifest.start_url);
-  expect(manifest.icons.every(x=>x.src.endsWith('?blue=15'))).toBe(true);
+  expect(manifest.icons.every(x=>x.src.endsWith('?blue='+manifest.version))).toBe(true);
   const result=await page.evaluate(async script=>{
     const check=async(native,busy)=>{
       const state={reload:0,downloads:0,checked:0};

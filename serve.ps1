@@ -19,9 +19,22 @@ function IsLocalOrigin($ctx){
   return [string]::IsNullOrWhiteSpace($origin) -or $origin.TrimEnd('/') -eq $prefix.TrimEnd('/')
 }
 
+$rootFiles=@(
+  'index.html','recover.html','manifest.webmanifest','sw.js','VERSION.txt',
+  'apple-touch-icon.png','apple-touch-icon-precomposed.png','icon-192.png',
+  'icon-512.png','icon-maskable-512.png','mukorob-pdf-logo.jpg'
+)
+function Test-RuntimePath([string]$path) {
+  if ($path -match '[\\:%\x00-\x1f]|\.\.' -or $path -match '(^|/)(\.|(supabase|docs|tests|android|windows|tools)(/|$))') { return $false }
+  return $path -in $rootFiles -or $path -match '^(css|js|icons|vendor)/'
+}
+
 while ($listener.IsListening) {
   try {
     $ctx=$listener.GetContext()
+    $ctx.Response.Headers.Add('X-Content-Type-Options','nosniff')
+    $ctx.Response.Headers.Add('X-Frame-Options','DENY')
+    $ctx.Response.Headers.Add('Referrer-Policy','no-referrer')
     if(-not (IsLocalOrigin $ctx)){ $ctx.Response.StatusCode=403; $ctx.Response.Close(); continue }
     $path=[Uri]::UnescapeDataString($ctx.Request.Url.AbsolutePath.TrimStart('/'))
 
@@ -66,7 +79,12 @@ while ($listener.IsListening) {
     if ($ctx.Request.HttpMethod -ne 'GET' -and $ctx.Request.HttpMethod -ne 'HEAD') {
       $ctx.Response.StatusCode=405; $ctx.Response.Close(); continue
     }
-    if ([string]::IsNullOrWhiteSpace($path)) { $path='index.html' }
+    # Validate the original path too, before URI normalization removes dot segments.
+    $raw=[Uri]::UnescapeDataString(($ctx.Request.RawUrl -split '\?',2)[0].TrimStart('/'))
+    if ($path -eq '') { $path='index.html' }
+    if (($raw -and -not (Test-RuntimePath $raw)) -or -not (Test-RuntimePath $path)) {
+      $ctx.Response.StatusCode=403; $ctx.Response.Close(); continue
+    }
     $full=[IO.Path]::GetFullPath((Join-Path $root $path))
     $rootWithSep=$root.TrimEnd([IO.Path]::DirectorySeparatorChar,[IO.Path]::AltDirectorySeparatorChar)+[IO.Path]::DirectorySeparatorChar
     if(-not $full.StartsWith($rootWithSep,[StringComparison]::OrdinalIgnoreCase) -and $full -ne $root){ $ctx.Response.StatusCode=403; $ctx.Response.Close(); continue }
@@ -74,7 +92,7 @@ while ($listener.IsListening) {
 
     $bytes=[IO.File]::ReadAllBytes($full)
     $ext=[IO.Path]::GetExtension($full).ToLowerInvariant()
-    $types=@{'.html'='text/html; charset=utf-8';'.js'='text/javascript; charset=utf-8';'.mjs'='text/javascript; charset=utf-8';'.css'='text/css; charset=utf-8';'.json'='application/json';'.webmanifest'='application/manifest+json';'.png'='image/png';'.jpg'='image/jpeg';'.jpeg'='image/jpeg';'.svg'='image/svg+xml';'.ico'='image/x-icon'}
+    $types=@{'.html'='text/html; charset=utf-8';'.js'='text/javascript; charset=utf-8';'.mjs'='text/javascript; charset=utf-8';'.css'='text/css; charset=utf-8';'.json'='application/json';'.webmanifest'='application/manifest+json';'.png'='image/png';'.jpg'='image/jpeg';'.jpeg'='image/jpeg';'.svg'='image/svg+xml';'.ico'='image/x-icon';'.icc'='application/vnd.iccprofile';'.woff2'='font/woff2'}
     $type=if($types.ContainsKey($ext)){$types[$ext]}else{'application/octet-stream'}
     Send-Bytes $ctx $bytes $type
   } catch {
