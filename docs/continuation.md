@@ -2,6 +2,12 @@
 
 Baseline [7303cf3](https://github.com/BTENamibia/Mukorob-Pdf-Project/commit/7303cf36ad4c7f9b8c7601333b2af5fb5a7a1d77). Keep Free Testing Mode and existing free infrastructure. Preserve local browser storage, accounts, drafts, signatures and PDFs. Use synthetic files and dedicated test identities for QA.
 
+## Independent review for each version
+
+Keep a tested revision on a review branch. Give the owner one versioned ZIP to share with independent reviewers. Include tracked source and licenses, the changes since the previous release, commit IDs, test results, limitations, a review prompt and a checksum list. Use a separate export with placeholder project details, keys, invitation codes and pilot names. Exclude credentials, databases, personal records, real documents, signing material, installer binaries and debug logs. Verify the exported copy and record every substitution. Keep the original branch unchanged by export.
+
+Check the actual APK's language assets, launcher artwork and signing certificate against the previous test release. A different signing key prevents an in-place update. Keep the existing installation and its data. Verify submitted findings on synthetic data, record which issues are reproducible and add regression tests for accepted fixes.
+
 ## Release checks
 
 Run npm ci, npm test and npm run test:browser with Chromium installed. The continuation spec uses simulated clients. Confirm the deployed revision and service worker cache on a fresh browser and an upgraded browser. Check mobile download, offline reopen and installer results separately. Record the revision and actual results before approving a pilot.

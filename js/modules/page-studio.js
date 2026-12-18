@@ -14,6 +14,8 @@ async function english(){
   let timer;
   const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('OCR could not start. Retry on a device with more available memory.')),45000);});
   try{return await Promise.race([deadline,window.Tesseract.createWorker('eng',1,{
+    // Android packaging expands eng.traineddata.gz and strips the .gz suffix.
+    gzip:location.hostname!=='appassets.androidplatform.net',
     langPath:ocrBase.slice(0,-1),workerPath:ocrBase+'worker.min.js',
     corePath:ocrBase+'tesseract-core-lstm.wasm.js',workerBlobURL:false,cacheMethod:'none',errorHandler:()=>{}
   })]);}finally{clearTimeout(timer);}

@@ -8,8 +8,8 @@ export const test=base.extend({page:async({page},use)=>{
   await use(page);
 }});
 export {expect} from '@playwright/test';
-export async function openTestPdf(page,bytes) {
-  await page.goto(process.env.MUKOROB_BASE_URL||'http://127.0.0.1:4173');
+export async function openTestPdf(page,bytes,url=process.env.MUKOROB_BASE_URL||'http://127.0.0.1:4173') {
+  await page.goto(url);
   await page.waitForFunction(()=>window.MukorobTestHooks&&window.MukorobPdfEngine);
   await page.waitForTimeout(500);
   await page.evaluate(async data=>{

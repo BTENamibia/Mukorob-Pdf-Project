@@ -42,6 +42,16 @@ jobs:
           gradle-version: '8.9'
       - name: Compile and sign Android debug APK for testing
         run: gradle -p android :app:assembleDebug --no-daemon --stacktrace
+      - name: Check the packaged English OCR language file
+        run: |
+          python3 - <<'PY'
+          import gzip, pathlib, zipfile
+          path = 'vendor/ocr/eng.traineddata'
+          with zipfile.ZipFile('android/app/build/outputs/apk/debug/app-debug.apk') as apk:
+              data = apk.read('assets/app/' + path)
+              if data != gzip.decompress(pathlib.Path(path + '.gz').read_bytes()):
+                  raise SystemExit('Incorrect English OCR data in the Android app')
+          PY
       - name: Upload Android test APK
         uses: actions/upload-artifact@v4
         with:

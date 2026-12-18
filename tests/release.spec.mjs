@@ -1,12 +1,13 @@
 import { test,expect,openTestPdf } from './browser-fixtures.mjs';
 import { PDFDocument } from 'pdf-lib';
 import fs from 'node:fs';
+import {gunzipSync} from 'node:zlib';
 const base=process.env.MUKOROB_BASE_URL||'http://127.0.0.1:4173';
-async function sheet(page,mode){
+async function sheet(page,mode,url){
   const source=await PDFDocument.create();
   source.addPage([450,180]).drawText('MUKOROB TEST',{x:40,y:78,size:38});
   source.setTitle('Private original');
-  await openTestPdf(page,await source.save());
+  await openTestPdf(page,await source.save(),url);
   await page.locator('#btnTools').click();
   await page.locator('#toolDocumentTools').click();
   await page.locator('#studio-'+mode).click();
@@ -39,6 +40,26 @@ test('English OCR uses verified engine assets and produces selectable text',asyn
   const result=await saved(page);
   expect(result.text).toMatch(/MUKOROB\s*TEST/i);
   expect(external).toEqual([]);
+});
+test('Android OCR reads the uncompressed language file packaged in the APK',async({page})=>{
+  const app='https://appassets.androidplatform.net/assets/app/';
+  const language='vendor/ocr/eng.traineddata';
+  const requests=[];
+  await page.route('https://appassets.androidplatform.net/**',async route=>{
+    const url=new URL(route.request().url());
+    if(!url.href.startsWith(app))return route.abort();
+    const path=url.pathname.slice('/assets/app/'.length);
+    if(path.startsWith(language)){
+      requests.push(path);
+      if(path!==language)return route.fulfill({status:404});
+      return route.fulfill({body:gunzipSync(fs.readFileSync(language+'.gz')),contentType:'application/octet-stream'});
+    }
+    return route.fulfill({response:await route.fetch({url:base+'/'+path+url.search})});
+  });
+  await sheet(page,'ocr',app+'index.html');
+  await page.locator('#mkSaveStudio').click();
+  await expect.poll(()=>requests,{timeout:15000}).toEqual([language]);
+  expect((await saved(page)).text).toMatch(/MUKOROB\s*TEST/i);
 });
 test('Redaction removes original content and metadata and overwrites marked pixels',async({page})=>{
   await sheet(page,'redact');
