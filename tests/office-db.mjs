@@ -21,9 +21,10 @@ export async function officeDb(){
     insert into organizations values ('${uid(5)}','Bradz Trading Enterprises CC','active');
     insert into organization_members values ('${uid(2)}','${uid(5)}',true),('${uid(4)}','${uid(5)}',true);`);
   await db.exec(readFileSync(new URL('../supabase/migrations/20261215222325_internal_office.sql',import.meta.url),'utf8'));
+  await db.exec(readFileSync(new URL('../supabase/migrations/20261221093939_quotation_types.sql',import.meta.url),'utf8'));
   async function as(id){await db.exec(`reset role;set role authenticated;set test.uid='${uid(id)}'`);}
   async function call(op,payload={}){
-    return (await db.query('select public.mk_office_request($1,$2::jsonb) as result',[op,JSON.stringify(payload)])).rows[0].result;
+    return (await db.query('select public.mk_office_request($1,$2::jsonb) as result',[op,JSON.stringify({quotation_api:2,...payload})])).rows[0].result;
   }
   async function sign(op,payload={}){
     return (await db.query('select public.mk_group_sign($1,$2::jsonb) as result',[op,JSON.stringify(payload)])).rows[0].result;

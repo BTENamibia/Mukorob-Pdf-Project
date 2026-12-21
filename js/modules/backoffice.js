@@ -1,5 +1,5 @@
 import {A,el,panel,field} from './suite.js';
-import {money,ref,salesPDF} from './sales-pdf.js';
+import {money,ref,salesPDF,salesRef} from './sales-pdf.js';
 const labels={support:'Handle assigned tickets',quotes:'Prepare quotations',approve:'Approve and issue quotations',finance:'Invoices, payments and reports'};
 const row=p=>el(p,'div','','mk-row'),box=p=>el(p,'article'),hint=(p,t)=>el(p,'p',t,'muted');
 const dateIn=n=>new Date(Date.now()+n*86400000).toISOString().slice(0,10);
@@ -28,7 +28,7 @@ async function refresh(){
   support.hidden=false;
   try{
     const info=await request(actor,'access');
-    if(actor===A.state.auth.user)office.hidden=!info.owner&&!info.scopes?.length;
+    if(actor===A.state.auth.user)office.hidden=!info.owner&&!info.scopes?.length&&!info.companies?.length;
   }catch{if(openPanel?.open)openPanel.close();}
 }
 window.addEventListener('mukorob:auth-changed',refresh);
@@ -38,10 +38,10 @@ refresh();
 office.onclick=()=>launch(false);support.onclick=()=>launch(true);
 async function launch(mine){
   if(openPanel?.open)return;
-  const {d,actor,body,btn,page,run,status,nav,ensure}=panel(mine?'My tickets':'Back Office',mine?'Mukorob support':'Bradz Trading Enterprises CC');
+  const {d,actor,body,btn,page,run,status,nav,ensure}=panel(mine?'My tickets':'Back Office',mine?'Mukorob support':'Commercial workspace');
   openPanel=d;
-  let rights;
-  const rpc=async(op,args)=>{ensure();const data=await request(actor,op,args);ensure();return data;};
+  let rights,organization,brand={},companyChoices=[];
+  const rpc=async(op,args={})=>{ensure();const data=await request(actor,op,{...args,quotation_api:2,...(!mine&&organization?{organization}:{})});ensure();return data;};
   const allowed=k=>rights.scopes.includes(k);
   const menu=(name,fn)=>btn(nav,name,fn);
   const dataCard=(parent,label,value)=>{const card=box(parent);el(card,'small',label);el(card,'strong',value);};
@@ -75,7 +75,7 @@ async function launch(mine){
     el(group,'h4','Subscriptions · Free Testing Mode');
     hint(group,'Account billing is off. No payment collection is enabled.');
     for(const [name,count] of Object.entries(data.subscriptions))el(group,'p',name+' · '+count);
-    el(group,'h4','Sales documents');hint(group,'Prepare a quotation, approve its terms and issue it. Finance can convert an issued quotation to an invoice and record payments.');
+    el(group,'h4','Sales documents');hint(group,'Prepare, approve and issue quotations. Only authorised standard quotations can become invoices. Unit price quotations never establish an order total.');
   }
   async function team(offset=0){
     const people=await rpc('team',{offset});page('Team','Team access');
@@ -154,61 +154,252 @@ async function launch(mine){
       btn(bar,'Edit customer',()=>customer(c));
     }
   },bar=>{if(allowed('quotes'))btn(bar,'New customer',()=>customer(),'primary');});
+  const rateOnly=doc=>doc.quotation_type==='unit_price';
+  const valueLabel=doc=>rateOnly(doc)?'Unit rates only':money(doc.total,doc.currency);
+  const unitOptions=['MT','kg','m²','m³','m','L','piece','block','slab','bag','pallet','container','load','hour','day','month'];
+  const reviewFields=[['units_verified','Units and specifications verified'],['rates_verified','Rates verified'],
+    ['disclosure_authorized','Permission to disclose rates'],['seller_authority','Seller authority verified'],
+    ['invoice_authority','Separate authority to invoice goods (standard quotes only)']];
+  const disclosureText='Bradz Trading Enterprises CC facilitates buyer introductions for the supply side. The authorised seller confirms availability, specifications and final terms. This quotation creates no purchase obligation and does not authorise payment.';
+  async function loadBrand(){brand=rights.quotations_v2?await rpc('branding'):{};}
+  async function brandSettings(){
+    await loadBrand();page('Branding','Company quotation identity');
+    hint(body,brand.name+' · Settings affect new drafts and revisions only.');
+    const fields={};for(const [key,title] of [['registered','Registration details'],['contact','Registered contact and address'],
+      ['signatory','Signatory'],['designation','Signatory title'],['delivery','Default delivery terms'],
+      ['disclosure','Default agency disclosure'],['accent','Accent colour (#RRGGBB)']])fields[key]=field(body,title,brand[key]||'',key==='disclosure'?'area':'text');
+    let logo=brand.logo||'';
+    const upload=field(body,'Company logo (PNG or JPEG, maximum 60 KB)','','file');upload.accept='image/png,image/jpeg';
+    upload.onchange=async()=>{try{logo=await imageData(upload.files[0],60000);status.textContent='Logo selected.';}catch(e){status.textContent=e.message;upload.value='';}};
+    btn(body,'Clear custom logo',()=>{logo='';upload.value='';});
+    btn(body,'Save branding',async()=>{await rpc('save_branding',{branding:{...Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value])),logo}});await brandSettings();},'primary');
+  }
+  async function imageData(file,max){
+    if(!file||!['image/png','image/jpeg'].includes(file.type)||file.size>max)throw Error('Select a PNG or JPEG within the stated size.');
+    const data=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(file);});
+    const img=new Image();img.src=data;await img.decode();return data;
+  }
+  async function companyAccess(){
+    const companies=await rpc('tenant_admin');page('Company access','Authorise another company');
+    if(!companies.length){hint(body,'No other active companies.');return;}
+    hint(body,'Only verified active members can receive sales scopes. This does not grant access to Bradz records.');
+    const target=field(body,'Company',companies[0].id,'',companies.map(c=>[c.id,c.name])),user=field(body,'Central user ID');
+    const checks=Object.entries(labels).filter(([k])=>k!=='support').map(([k,v])=>[k,field(body,v,false,'checkbox')]);
+    btn(body,'Replace company access',async()=>{
+      if(!confirm('Replace the specified member’s sales access in this company? No checked scopes revokes access.'))return;
+      await rpc('tenant_grant',{target_organization:target.value,user:user.value,scopes:checks.filter(([,v])=>v.checked).map(([k])=>k)});
+      hint(body,'Company access updated. The member must reopen Back Office.');
+    },'primary');
+  }
   function draft(c,doc={}){
-    page('Quotations',(doc.id?'Revise '+ref('Quote',doc.id):'New quotation')+' · '+c.name);
+    const linked=!!doc.rate_source;
+    const editing=!!doc.id;
+    page('Quotations',(editing?'Edit '+salesRef(doc):doc.revision_of?'New linked revision':'New quotation')+' · '+c.name);
     const top=row(body);
-    const currency=field(top,'Currency',doc.currency||'NAD','',['NAD','USD']);
-    const vat=field(top,'VAT %',doc.vat??0,'number'),until=field(top,'Valid through',doc.valid_until||dateIn(30),'date');
+    const mode=field(top,'Quotation type',doc.quotation_type||'standard','',[['standard','Standard quotation'],['unit_price','Unit price quotation']]);
+    mode.disabled=linked||!rights.quotations_v2;
+    const pricing=field(top,'Pricing status',doc.pricing_status||'confirmed','',[['indicative','Indicative'],['confirmed','Confirmed']]);
+    const currency=field(top,'Currency',doc.currency||'NAD','',['NAD','USD']);currency.disabled=linked;
+    const vat=field(top,'VAT %',doc.vat??'','number'),until=field(top,'Valid through',doc.valid_until||dateIn(30),'date');
+    if(!doc.quotation_type)vat.value=doc.vat??0;
+    const indicator=el(body,'p','','mk-rate-banner');
     const items=el(body,'div'),entries=[];
-    const controls=row(body),summary=el(body,'p','','mk-total');
-    function totals(){
-      const sub=entries.reduce((s,i)=>s+Math.round(Math.round(+i.qty.value*1000)*Math.round(+i.price.value*100)/1000),0);
+    const controls=row(body),summary=el(body,'p','','mk-total'),warn=el(body,'p','','mk-quote-warning');
+    const duplicateAck=field(body,'I confirm equivalent lines are intentional',false,'checkbox');
+    const commercial=doc.commercial||{};
+    const delivery=field(body,'Delivery terms',commercial.delivery??brand.delivery??'');
+    const taxBasis=field(body,'Tax basis note',commercial.tax_basis||'');
+    const disclosure=field(body,'Agency disclosure',commercial.disclosure??brand.disclosure??'','area');
+    const signatory=field(row(body),'Signatory',commercial.signatory??brand.signatory??'');
+    const designation=field(signatory.parentElement.parentElement,'Signatory title',commercial.designation??brand.designation??'');
+    const facilitator=field(body,'Issuing company acts as facilitator / introducer',!!commercial.facilitator,'checkbox');
+    const terms=field(body,'Terms, delivery and payment instructions',doc.terms||'','area');terms.maxLength=2000;
+    const privateBox=box(body);el(privateBox,'h4','Private commercial review');
+    hint(privateBox,'Internal only. Verify every remaining line; remove any unconfirmed line before approval. Review does not authorise payment.');
+    const review=doc.commercial_review||{};
+    const supplierReference=field(privateBox,'Supplier reference',review.supplier_reference||'');
+    const supplierDate=field(privateBox,'Supplier confirmation date',review.supplier_date||'','date');
+    const supplierValidity=field(privateBox,'Supplier rates valid through',review.valid_until||'','date');
+    const checks=reviewFields.map(([key,label])=>[key,field(privateBox,label,review[key]===true,'checkbox')]);
+    const notes=field(privateBox,'Private review notes',review.notes||'','area');
+    let current=mode.value;
+    function invalidateReview(){checks.forEach(([,v])=>v.checked=false);}
+    for(const f of [pricing,until,delivery,taxBasis,disclosure,terms,supplierReference,supplierDate,supplierValidity])f.addEventListener('input',invalidateReview);
+    function duplicateKeys(){
+      const seen=new Set();let duplicate=false;
+      for(const i of entries){const k=[i.name.value,i.spec.value,readUnit(i)].map(v=>v.trim().toLowerCase().replace(/\s+/g,' ')).join('|');if(seen.has(k))duplicate=true;seen.add(k);}
+      return duplicate;
+    }
+    function readUnit(i){return i.unit.value==='custom'?i.custom.value.trim():i.unit.value;}
+    function totals(reset=false){
+      const unit=current==='unit_price';
+      if(reset)duplicateAck.checked=false;
+      const duplicate=unit&&duplicateKeys();
+      warn.textContent=duplicate?'Equivalent product/specification/unit lines detected. Review, correct or acknowledge legitimate variants.':'';
+      duplicateAck.parentElement.hidden=!duplicate;
+      if(unit){summary.textContent='Unit rates only';return;}
+      if(entries.some(i=>!i.qty.value||Number(i.qty.value)<=0||i.price.value==='')||vat.value===''){summary.textContent='Complete quantities, rates and VAT to calculate the order value.';return;}
+      const sub=entries.reduce((v,i)=>v+Math.round(Math.round(+i.qty.value*1000)*Math.round(+i.price.value*100)/1000),0);
       const tax=Math.round(sub*Math.round(+vat.value*100)/10000);
       summary.textContent='Subtotal '+money(sub,currency.value)+'   ·   VAT '+money(tax,currency.value)+'   ·   Total '+money(sub+tax,currency.value);
     }
+    function setMode(){
+      const unit=current==='unit_price';
+      indicator.hidden=!unit;indicator.textContent='Unit rates only — quantities and order totals do not apply.';
+      vat.parentElement.hidden=unit;taxBasis.parentElement.hidden=!unit;
+      terms.parentElement.firstChild.textContent=unit?'Customer-facing non-payment terms':'Terms, delivery and payment instructions';
+      privateBox.hidden=!(unit||linked||doc.reused_from||facilitator.checked);
+      for(const i of entries){
+        i.qty.parentElement.hidden=unit;i.amount.hidden=unit;
+        i.category.parentElement.hidden=false;
+        i.spec.parentElement.hidden=false;
+        i.unit.parentElement.hidden=false;
+        i.custom.parentElement.hidden=i.unit.value!=='custom'||i.unit.parentElement.hidden;
+        i.update(false);
+      }
+      totals();
+    }
+    mode.onchange=()=>{
+      if(mode.value===current)return;
+      if(entries.some(i=>i.name.value||i.price.value)&&!confirm(mode.value==='unit_price'?'Switch to unit rates? Quantities, VAT and order/payment terms will be cleared from this unsaved draft. Rates and product details are preserved.':'Switch to standard? Enter explicit quantities and VAT before saving.')){mode.value=current;return;}
+      current=mode.value;
+      for(const i of entries)i.qty.value='';
+      vat.value='';terms.value='';checks.forEach(([,v])=>v.checked=false);
+      setMode();
+    };
+    facilitator.onchange=()=>{invalidateReview();setMode();};
     function add(item={}){
       if(entries.length>=120)throw Error('Maximum 120 items.');
-      const line=el(items,'div','','mk-line');
-      const name=field(line,'Description / unit',item.name||''),qty=field(line,'Quantity',item.qty??1,'number'),price=field(line,'Unit price',item.price??'','number');
-      name.maxLength=180;qty.min='0.001';qty.step='0.001';price.min=vat.min='0';price.step=vat.step='.01';vat.max='100';
-      const result=el(line,'span'),entry={name,qty,price};entries.push(entry);
-      const update=()=>{result.textContent=(Math.round(Math.round(+qty.value*1000)*Math.round(+price.value*100)/1000)/100).toFixed(2);totals();};
-      qty.oninput=price.oninput=update;
-      btn(line,'Remove',()=>{line.remove();entries.splice(entries.indexOf(entry),1);totals();});update();
+      const line=el(items,'article','','mk-quote-line');
+      const name=field(line,'Description / unit',item.name||'');
+      const category=field(line,'Product category',item.category||'');
+      const spec=field(line,'Specification (grade, dimensions, finish)',item.specification||'');
+      const customUnit=item.unit&&!unitOptions.includes(item.unit);
+      const unit=field(line,'Unit of measure',customUnit?'custom':item.unit||'','',[['','Select unit'],...unitOptions,['custom','Custom unit']]);
+      const custom=field(line,'Custom unit',customUnit?item.unit:'');
+      const qty=field(line,'Quantity',item.qty??(current==='standard'&&!linked&&!editing&&!doc.items?1:''),'number'),price=field(line,'Unit price',item.price??'','number');
+      name.maxLength=180;category.maxLength=120;spec.maxLength=400;custom.maxLength=40;
+      qty.min='0.001';qty.step='0.001';price.min=vat.min='0';price.step=vat.step='.01';vat.max='100';
+      const amount=el(line,'span','','mk-line-amount');
+      const entry={name,category,spec,unit,custom,qty,price,amount,line,source_index:item.source_index,thumbnail:item.thumbnail||''};entries.push(entry);
+      const thumb=el(line,'img');thumb.alt='Product thumbnail';thumb.className='mk-product-thumb';thumb.hidden=!entry.thumbnail;if(entry.thumbnail)thumb.src=entry.thumbnail;
+      if(!linked){
+        const upload=field(line,'Optional thumbnail (PNG/JPEG, max 12 KB)','','file');upload.accept='image/png,image/jpeg';
+        upload.onchange=async()=>{try{entry.thumbnail=await imageData(upload.files[0],12000);thumb.src=entry.thumbnail;thumb.hidden=false;}catch(e){status.textContent=e.message;upload.value='';}};
+        btn(line,'Clear thumbnail',()=>{entry.thumbnail='';thumb.removeAttribute('src');thumb.hidden=true;upload.value='';});
+      }
+      const update=(reset=true)=>{if(reset)invalidateReview();amount.textContent=current==='unit_price'?'':!qty.value||price.value===''?'':money(Math.round(Math.round(+qty.value*1000)*Math.round(+price.value*100)/1000),currency.value);totals(reset);};
+      entry.update=update;
+      name.oninput=category.oninput=spec.oninput=custom.oninput=qty.oninput=price.oninput=()=>update();
+      unit.onchange=()=>{custom.parentElement.hidden=unit.value!=='custom';update();};
+      const buttons=row(line);
+      function move(delta){const i=entries.indexOf(entry),j=i+delta;if(j<0||j>=entries.length)return;const other=entries[j];entries.splice(i,1);entries.splice(j,0,entry);if(delta<0)items.insertBefore(line,other.line);else items.insertBefore(other.line,line);}
+      btn(buttons,'Move up',()=>move(-1));btn(buttons,'Move down',()=>move(1));
+      btn(buttons,'Remove',()=>{line.remove();entries.splice(entries.indexOf(entry),1);totals(true);});
+      if(linked){for(const f of [name,category,spec,unit,custom,price])f.disabled=true;}
+      setMode();
     }
-    vat.oninput=currency.onchange=totals;
+    vat.oninput=()=>{invalidateReview();totals();};currency.onchange=()=>{invalidateReview();entries.forEach(i=>i.update(false));};
     for(const item of doc.items||[{}])add(item);
-    btn(controls,'Add line',()=>add());
-    const terms=field(body,'Terms, delivery and payment instructions',doc.terms||'','area');terms.maxLength=2000;
-    hint(body,'Use only authorised terms. Unsaved changes stay on this screen until you leave.');
-    btn(body,'Save draft',async()=>{
-      if(!entries.length||entries.some(i=>!i.name.value.trim()||!i.price.value||!i.qty.value)||!until.value)throw Error('Complete the line items and expiry date.');
-      const result=await rpc('save',{id:doc.id,revision:doc.revision,customer:c.id,currency:currency.value,until:until.value,
-        vat:Number(vat.value),terms:terms.value,items:entries.map(i=>({name:i.name.value,qty:Number(i.qty.value),price:Number(i.price.value)}))});
-      await detail(result.id);
+    if(!linked)btn(controls,'Add line',()=>add());
+    if(brand.bradz_logo&&!linked)btn(controls,'Apply Bradz marble terms',()=>{
+      if(!confirm('Apply Bradz marble FOB terms and agency disclosure to this draft?'))return;
+      delivery.value='FOB Port of Walvis Bay, Namibia — Incoterms® 2020';disclosure.value=disclosureText;facilitator.checked=true;setMode();
+    });
+    hint(body,'Save only authorised customer-facing terms. Private supplier references and review are not printed.');
+    function payload(){
+      const unit=current==='unit_price';
+      if(!entries.length||entries.some(i=>!i.name.value.trim()||i.price.value===''||!i.price.validity.valid||(unit&&!readUnit(i))||(!unit&&(!i.qty.value||!i.qty.validity.valid)))||!until.value||(!unit&&(vat.value===''||!vat.validity.valid)))throw Error('Complete valid item descriptions, prices, units or quantities, tax and expiry.');
+      if(unit&&duplicateKeys()&&!duplicateAck.checked)throw Error('Review equivalent lines before continuing.');
+      return {id:doc.id,revision:doc.revision,customer:c.id,currency:currency.value,until:until.value,quotation_type:current,pricing_status:pricing.value,
+        ...(doc.revision_of&&!editing?{revision_of:doc.revision_of}:{}),...(doc.reused_from&&!editing?{reused_from:doc.reused_from}:{}),...(linked?{rate_source:doc.rate_source}:{}),
+        ...(unit?{}:{vat:Number(vat.value)}),terms:terms.value,delivery:delivery.value,tax_basis:taxBasis.value,
+        disclosure:disclosure.value,signatory:signatory.value,designation:designation.value,facilitator:facilitator.checked,
+        duplicates_acknowledged:duplicateAck.checked,
+        commercial_review:{supplier_reference:supplierReference.value,supplier_date:supplierDate.value,valid_until:supplierValidity.value,notes:notes.value,
+          ...Object.fromEntries(checks.map(([k,v])=>[k,v.checked]))},
+        items:entries.map(i=>({name:i.name.value,category:i.category.value,specification:i.spec.value,unit:readUnit(i),price:Number(i.price.value),...(i.thumbnail?{thumbnail:i.thumbnail}:{}),...(unit?{}:{qty:Number(i.qty.value)}),...(linked?{source_index:i.source_index}:{})}))};
+    }
+    async function pdfPreview(){
+      const data=payload(),unit=current==='unit_price';
+      const lines=data.items.map(i=>unit?i:{...i,amount:Math.round(Math.round(i.qty*1000)*Math.round(i.price*100)/1000)});
+      const sub=unit?null:lines.reduce((sum,i)=>sum+i.amount,0);
+      const preview={kind:'Quote',id:doc.id||0,client:c.name,contact:c.contact||doc.contact||'',currency:data.currency,
+        created:dateIn(0),valid_until:data.until,quotation_type:current,pricing_status:pricing.value,state:'Draft',items:lines,vat:unit?null:data.vat,
+        subtotal:sub,total:unit?null:sub+Math.round(sub*Math.round(data.vat*100)/10000),terms:data.terms,branding:brand,
+        commercial:{delivery:data.delivery,tax_basis:data.tax_basis,disclosure:data.disclosure,signatory:data.signatory,designation:data.designation}};
+      await showPreview(preview);
+    }
+    btn(body,'Preview PDF',pdfPreview);
+    btn(body,'Save draft',async()=>{const result=await rpc('save',payload());await detail(result.id);},'primary');
+    setMode();
+  }
+  async function showPreview(doc){
+    const file=await salesPDF({...doc,preview:true});ensure();
+    const pdf=await window.pdfjsLib.getDocument({data:file.bytes.slice()}).promise;
+    ensure();
+    const preview=el(body,'article');el(preview,'h4','PDF preview · Not for issue');
+    const tools=row(preview),counter=el(tools,'span'),canvas=el(preview,'canvas');canvas.title='Quotation PDF preview';canvas.className='mk-quote-preview';
+    let pageNo=1,closed=false;
+    const close=()=>{if(!closed){closed=true;pdf.destroy().catch(()=>{});}preview.remove();};
+    const prev=btn(tools,'Previous page',()=>render(pageNo-1)),next=btn(tools,'Next page',()=>render(pageNo+1));
+    btn(tools,'Close preview',close);
+    async function render(n){
+      if(closed||n<1||n>pdf.numPages)return;
+      const pg=await pdf.getPage(n);ensure();const vp=pg.getViewport({scale:1.5});
+      canvas.width=Math.ceil(vp.width);canvas.height=Math.ceil(vp.height);
+      await pg.render({canvasContext:canvas.getContext('2d'),viewport:vp}).promise;
+      pageNo=n;counter.textContent='Page '+pageNo+' of '+pdf.numPages;prev.disabled=pageNo===1;next.disabled=pageNo===pdf.numPages;
+    }
+    d.addEventListener('close',close,{once:true});
+    try{await render(1);preview.scrollIntoView({block:'start'});}catch(e){close();throw e;}
+  }
+  function convertRates(doc){
+    page('Quotations','Create quantity quotation · '+salesRef(doc));
+    hint(body,'Select requested lines. Enter the actual quantities and explicit tax rate in the next step. The source quotation stays unchanged.');
+    const selected=doc.items.map((i,index)=>[i,index,field(body,i.name+' · '+i.specification+' · '+i.unit,true,'checkbox')]);
+    btn(body,'Continue to quantity draft',()=>{
+      const lines=selected.filter(([, ,v])=>v.checked).map(([i,index])=>({...i,qty:'',source_index:index}));
+      if(!lines.length)throw Error('Select at least one line.');
+      draft({id:doc.customer,name:doc.client,contact:doc.contact},{rate_source:doc.id,quotation_type:'standard',pricing_status:doc.pricing_status,
+        currency:doc.currency,items:lines,commercial:doc.commercial,terms:'',valid_until:doc.valid_until});
     },'primary');
   }
   const sales=kind=>list(kind==='Quote'?'Quotations':'Invoices','sales',kind,r=>{
     const card=box(body),bar=row(card);
-    const info=el(bar,'div');el(info,'strong',ref(kind,r.id)+'  ·  '+r.client);hint(info,r.state+'  ·  '+r.created);
-    el(bar,'strong',money(r.total,r.currency));btn(bar,'View',()=>detail(r.id));
+    const info=el(bar,'div');el(info,'strong',salesRef(r)+'  ·  '+r.client);hint(info,r.state+'  ·  '+r.created);
+    el(bar,'strong',valueLabel(r));btn(bar,'View',()=>detail(r.id));
   },bar=>{if(kind==='Quote'&&allowed('quotes'))btn(bar,'New quotation',()=>customers(),'primary');});
   async function detail(id){
     const doc=await rpc('detail',{id});
-    const quote=doc.kind==='Quote',num=ref(doc.kind,id);
+    const quote=doc.kind==='Quote',num=salesRef(doc),unit=rateOnly(doc);
     const cash=v=>money(v,doc.currency);
     page(quote?'Quotations':'Invoices',num+' · '+doc.client);
     hint(body,doc.contact);
-    el(body,'p',doc.state+' · '+(quote?'Valid until ':'Due ')+doc.valid_until);
+    el(body,'p',doc.state+' · '+(quote?(doc.pricing_status==='indicative'?'Indicative · ':'Confirmed · ')+'Valid until ':'Due ')+doc.valid_until);
     const table=box(body);
-    for(const i of doc.items){
-      const line=row(table);el(line,'div',i.name);el(line,'span',i.qty+' × '+i.price.toFixed(2));el(line,'strong',cash(i.amount));
+    let category=null;
+    const lines=unit?Array.from(new Set(doc.items.map(i=>i.category||'Products'))).flatMap(cat=>doc.items.filter(i=>(i.category||'Products')===cat)):doc.items;
+    for(const i of lines){
+      if(unit&&(i.category||'Products')!==category){category=i.category||'Products';el(table,'h4',category);}
+      const line=row(table);el(line,'div',i.name+(i.specification?' · '+i.specification:''));
+      if(unit)el(line,'strong',doc.currency+' '+Number(i.price).toFixed(2)+' / '+i.unit);
+      else{el(line,'span',i.qty+' × '+Number(i.price).toFixed(2)+(i.unit?' / '+i.unit:''));el(line,'strong',cash(i.amount));}
     }
-    el(body,'p','VAT '+cash(doc.total-doc.subtotal)+' · Total '+cash(doc.total),'mk-total');
+    if(unit){el(body,'p','Unit rates only','mk-total');hint(body,'Prices are per unit. Order value will be confirmed once quantities and specifications are agreed.');}
+    else el(body,'p','VAT '+cash(doc.total-doc.subtotal)+' · Total '+cash(doc.total),'mk-total');
+    if(doc.commercial?.delivery)el(body,'p',doc.commercial.delivery);
+    if(doc.commercial?.tax_basis)el(body,'p',doc.commercial.tax_basis);
+    if(doc.commercial?.disclosure)el(body,'p',doc.commercial.disclosure);
     el(body,'p',doc.terms);
+    if(quote&&doc.commercial_review&&Object.keys(doc.commercial_review).length&&(unit||doc.rate_source||doc.reused_from||doc.commercial?.facilitator)){
+      const review=box(body);el(review,'h4','Private commercial review');const v=doc.commercial_review;
+      hint(review,[v.supplier_reference,v.supplier_date,v.valid_until].filter(Boolean).join(' · '));hint(review,v.notes||'');
+      for(const [key,label] of reviewFields)el(review,'p',(v[key]?'✓ ':'Pending · ')+label);
+    }
     const bar=row(body);
     const transition=async(op,extra={})=>{
-      if(!confirm('Confirm '+op+' for '+num+' · '+cash(doc.total)+'?'))return;
+      if(!confirm('Confirm '+op+' for '+num+' · '+valueLabel(doc)+'?'))return;
       const changed=await rpc(op,{id,revision:doc.revision,...extra});
       await detail(changed.id);
     };
@@ -218,9 +409,12 @@ async function launch(mine){
       ensure();await A.saveBytesAs(file.bytes,file.name);
     }
     if(quote){
+      if(rights.quotations_v2)btn(bar,'Preview PDF',async()=>showPreview(await rpc('preview',{id})));
       if(allowed('quotes')){
-        if(doc.state==='Draft')btn(bar,'Edit draft',()=>draft({id:doc.customer,name:doc.client},doc));
-        btn(bar,'Reuse for customer',()=>customers({currency:doc.currency,vat:doc.vat,items:doc.items,terms:doc.terms}));
+        if(doc.state==='Draft')btn(bar,'Edit draft',()=>draft({id:doc.customer,name:doc.client,contact:doc.contact},doc));
+        btn(bar,'Reuse for customer',()=>customers({currency:doc.currency,vat:doc.vat,quotation_type:doc.quotation_type,pricing_status:'indicative',reused_from:doc.id,items:doc.items.map(({source_index,qty,amount,...i})=>i),commercial:{facilitator:doc.commercial?.facilitator},terms:''}));
+        if(['Issued','Invoiced'].includes(doc.state))btn(bar,'Create revision',()=>draft({id:doc.customer,name:doc.client,contact:doc.contact},{...doc,id:undefined,revision:undefined,revision_of:doc.id,commercial_review:{},valid_until:dateIn(30)}));
+        if(unit&&doc.state==='Issued')btn(bar,'Create quantity quotation',()=>convertRates(doc));
       }
       if(allowed('approve')){
         if(doc.state==='Draft')btn(bar,'Approve',()=>transition('approve'),'primary');
@@ -230,7 +424,7 @@ async function launch(mine){
         }
         if(['Issued','Invoiced'].includes(doc.state))btn(bar,'Download quotation PDF',()=>exportFile(),'primary');
       }
-      if(doc.state==='Issued'&&allowed('finance')){
+      if(!unit&&doc.state==='Issued'&&doc.pricing_status!=='indicative'&&allowed('finance')){
         const b=box(body),until=field(b,'Invoice due date',dateIn(30),'date'),terms=field(b,'Invoice terms',doc.terms,'area');
         btn(b,'Create invoice',()=>transition('invoice',{until:until.value,terms:terms.value}));
       }
@@ -259,7 +453,7 @@ async function launch(mine){
     hint(body,'All issued invoices and recorded receipts, grouped by currency. These figures do not include subscription charges.');
     if(!rows.length)hint(body,'No invoices yet.');
     else btn(body,'Download sales report',async()=>{
-      const file=await salesPDF({kind:'Report',date:dateIn(0),rows:await rpc('reports')});
+      const file=await salesPDF({kind:'Report',date:dateIn(0),branding:brand,rows:await rpc('reports')});
       ensure();await A.saveBytesAs(file.bytes,file.name);
     });
     for(const r of rows){
@@ -270,15 +464,30 @@ async function launch(mine){
   }
   await run(async()=>{
     rights=await rpc('access');
+    if(!mine&&!rights.quotations_v2){finish('Database update required','This development build needs the approved quotation migration before commercial documents can be edited.');return;}
+    companyChoices=rights.companies||[];
+    if(!mine&&!rights.scopes.length&&companyChoices.length){organization=companyChoices[0].id;rights=await rpc('access');}
     if(mine){await ticketList();return;}
     if(!rights.owner&&!rights.scopes.length){office.hidden=true;finish('Access restricted','Contact the central owner.');return;}
-    if(rights.owner)menu('Overview',overview);
+    async function navigation(){
+      nav.replaceChildren();
+      if(companyChoices.length>1){
+        const selector=field(nav,'Company',rights.organization,'',companyChoices.map(c=>[c.id,c.name]));
+        selector.onchange=()=>run(async()=>{organization=selector.value;rights=await rpc('access');await navigation();});
+      }
+      d.querySelector('header small').textContent=companyChoices.find(c=>c.id===rights.organization)?.name||'Commercial workspace';
+      if(rights.scopes.some(k=>['quotes','approve','finance'].includes(k)))await loadBrand();
+      if(rights.owner)menu('Overview',overview);
     const trading=['quotes','approve','finance'].some(allowed);
     if(trading){menu('Customers',()=>customers());menu('Quotations',()=>sales('Quote'));}
     if(allowed('finance')){menu('Invoices',()=>sales('Invoice'));menu('Reports',reports);}
     if(allowed('support'))menu('Tickets',ticketList);
-    if(rights.owner){menu('Team',showTeam);menu('Audit',()=>audit());}
+    if(allowed('approve'))menu('Branding',brandSettings);
+    if(rights.owner){menu('Team',showTeam);menu('Company access',companyAccess);}
+    if(rights.company_audit)menu('Audit',()=>audit());
     if(rights.owner)await overview();else if(trading)await sales('Quote');else await ticketList();
+    }
+    await navigation();
     const timer=setInterval(async()=>{
       if(!d.open){clearInterval(timer);return;}
       try{const current=await rpc('access');if(JSON.stringify(current)!==JSON.stringify(rights))throw Error();}
