@@ -1,7 +1,7 @@
 import {PGlite} from '@electric-sql/pglite';
 import {readFileSync} from 'node:fs';
 export const uid=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
-export async function officeDb(){
+export async function officeDb({beforeMigration}={}){
   const db=new PGlite();
   await db.exec(`
     create role authenticated;create role anon;create schema auth;
@@ -23,10 +23,12 @@ export async function officeDb(){
   await db.exec(readFileSync(new URL('../supabase/migrations/20261215222325_internal_office.sql',import.meta.url),'utf8'));
   async function as(id){await db.exec(`reset role;set role authenticated;set test.uid='${uid(id)}'`);}
   async function call(op,payload={}){
-    return (await db.query('select public.mk_office_request($1,$2::jsonb) as result',[op,JSON.stringify(payload)])).rows[0].result;
+    return (await db.query('select public.mk_office_request($1,$2::jsonb) as result',[op,JSON.stringify({quotation_api:2,...payload})])).rows[0].result;
   }
   async function sign(op,payload={}){
     return (await db.query('select public.mk_group_sign($1,$2::jsonb) as result',[op,JSON.stringify(payload)])).rows[0].result;
   }
+  if(beforeMigration){await beforeMigration({db,call,as});await db.exec('reset role');}
+  await db.exec(readFileSync(new URL('../supabase/migrations/20261221093939_quotation_types.sql',import.meta.url),'utf8'));
   return {db,call,as,sign};
 }

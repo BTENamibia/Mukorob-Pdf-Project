@@ -107,8 +107,8 @@ test('Download Centre only offers artifacts for a successful matching revision',
   await page.route('https://api.github.com/**',route=>{
     const run={head_branch:'main',event:'push',conclusion:'success',head_sha:'verified',id:90};
     if(route.request().url().includes('artifacts'))return route.fulfill({json:{artifacts:[
-      {name:'mukorob-pdf-windows-v0.15.1-test',expired:false,id:10,size_in_bytes:1024},
-      {name:'mukorob-pdf-android-v0.15.1-debug',expired:true,id:11}
+      {name:'mukorob-pdf-windows-v0.15.2-test',expired:false,id:10,size_in_bytes:1024},
+      {name:'mukorob-pdf-android-v0.15.2-debug',expired:true,id:11}
     ]}});
     return route.fulfill({json:{workflow_runs:route.request().url().includes('native-build')?[{...run,id:89,head_sha:'untested'},run]:[run]}});
   });

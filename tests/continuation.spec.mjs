@@ -13,14 +13,14 @@ test.beforeEach(async({page})=>{
     window.allowed=true;
     window.downloads=0;
     const membership={organization_id:'one',permissions:{workspace_read:true},organizations:{name:'Office',status:'active'}};
-    const share={id:'doc',name:'Test.pdf',recipient_id:'me',expires_at:'2099-01-01'};
-    window.MukorobSupabase={client:{
+    const share={id:'doc',name:'Test.pdf',source_path:'sender/test.pdf',recipient_id:'me',expires_at:'2099-01-01'};
+    window.MukorobSupabase={downloadPrivatePdf:async()=>{window.downloads++;throw Error('Unexpected download');},client:{
       auth:{getUser:async()=>({data:{user:{id:'me'}}})},
       storage:{from:()=>({list:async()=>({data:[]}),download:()=>{window.downloads++;throw Error('Unexpected download');}})},
       rpc:async()=>({data:[]}),
       from(table){
         const data={organization_members:window.allowed?[membership]:[],mk_workspace_documents:[share],mk_cloud_shares:[share],profiles:[]}[table];
-        return {data,select(){return this},eq(){return this},order(){return this},limit(){return this},
+        return {data,select(){return this},eq(){return this},order(){return this},limit(){return this},single:async()=>({data:{...share,revoked:!!window.revoked}}),
           in:()=>window.offline?{error:Error('offline')}:{data:window.records},
           insert:async row=>{window.records.push(row);return {}}};
       }
@@ -42,6 +42,15 @@ test('Share retains read state and handles unavailable receipts',async({page})=>
   await expect(page.getByText(/Read status unavailable/)).toBeVisible();
   await expect(page.getByText('Open shared PDF')).toBeVisible();
   expect(await page.evaluate(()=>window.records)).toEqual([{share_id:'doc'}]);
+});
+test('Share checks revocation again before opening a stale inbox entry',async({page})=>{
+  await page.addScriptTag({path:'js/modules/cloud.js'});
+  await page.locator('#btnShare').click();
+  await expect(page.getByText('Open shared PDF')).toBeVisible();
+  await page.evaluate(()=>window.revoked=true);
+  await page.getByText('Open shared PDF').click();
+  await expect(page.getByText(/Shared PDF access expired or was revoked/)).toBeVisible();
+  expect(await page.evaluate(()=>window.downloads)).toBe(0);
 });
 test('Workspace rechecks membership before download',async({page})=>{
   await page.addScriptTag({path:'js/modules/cloud.js'});

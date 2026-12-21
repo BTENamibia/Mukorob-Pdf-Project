@@ -38,7 +38,6 @@ entry.onclick=async()=>{
   const {d,actor,body,btn,nav,page,ensure,run,status}=ui;
   const c=window.MukorobSupabase.client,uid=actor.authUserId;
   if(!c||actor.authProvider!=='supabase'){d.close();return;}
-  const store=c.storage.from('mukorob-cloud');
   const disconnected=()=>d.close();
   window.addEventListener('offline',disconnected);d.addEventListener('close',()=>window.removeEventListener('offline',disconnected));
   async function verify(){
@@ -50,8 +49,8 @@ entry.onclick=async()=>{
     if(error)throw Error(error.message);return data;
   }
   async function read(path){
-    await verify();const {data,error}=await store.download(path);ensure();
-    if(error)throw Error('Snapshot unavailable. Check access and expiry.');return data.arrayBuffer();
+    await verify();const data=await window.MukorobSupabase.downloadPrivatePdf(path,uid);ensure();
+    return data.arrayBuffer();
   }
   async function list(offset=0){
     const rows=await rpc('list',{offset});page('Requests','Signing requests');

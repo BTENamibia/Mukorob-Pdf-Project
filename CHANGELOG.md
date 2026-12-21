@@ -1,4 +1,10 @@
-# Mukorob App v0.15.1 · Free Testing Mode
+# Mukorob App v0.15.2 · Free Testing Mode (release candidate)
+
+- Enhanced Back Office quotation types, rate-only pricing, review and approved issue, quantity conversion, revisions and safe tenant isolation.
+- Mitigated stale private Cloud PDF cache entries: new files have zero cache age; every download uses a fresh authenticated URL; Share rechecks current recipient access. Previously downloaded copies cannot be recalled.
+- Free Testing Mode remains unchanged. Requires matching additive database migration and completed release gates.
+
+## Mukorob App v0.15.1 · Free Testing Mode
 
 [Open Mukorob App](https://btenamibia.github.io/Mukorob-Pdf-Project/) · [Mobile setup](ANDROID-SETUP.md)
 
