@@ -5,7 +5,14 @@ import * as PDFLib from 'pdf-lib';
 import pdfjs from 'pdfjs-dist/legacy/build/pdf.js';
 import {salesPDF,salesRef} from '../js/modules/sales-pdf.js';
 
-const {db,as,call}=await officeDb();
+let historic;
+const {db,as,call}=await officeDb({beforeMigration:async({as,call})=>{
+  await as(1);
+  const c=await call('customer',{name:'Historical synthetic customer',contact:'Example'});
+  const q=await call('save',{customer:c.id,currency:'NAD',vat:15,terms:'Historic terms',until:'2099-01-01',items:[{name:'Original',qty:2,price:50}]});
+  await call('approve',{...q,revision:1});await call('issue',{...q,revision:2});
+  historic=await call('export',q);
+}});
 const reject=(op,data,regex=/denied|unavailable|changed|prevents|Check|review|Verify|cannot|Remove|Select|Specify|Equivalent|inconsistent|authority|permission/i)=>assert.rejects(call(op,data),regex);
 const until='2099-01-01';
 const review={supplier_reference:'PRIVATE-FIXTURE-ONLY',supplier_date:'2020-01-01',valid_until:until,
@@ -31,6 +38,9 @@ try{
   await db.exec(`insert into organizations values ('${uid(6)}','Example Other Company','active');
     insert into organization_members values ('${uid(3)}','${uid(6)}',true)`);
   await as(1);
+  const migrated=await call('export',{id:historic.id});
+  for(const k of ['id','customer','kind','client','contact','state','revision','currency','items','vat','subtotal','total','terms','valid_until','issued'])assert.deepEqual(migrated[k],historic[k],k);
+  assert.equal(migrated.branding,null);assert.equal(migrated.quotation_type,'standard');
   const c=await call('customer',{name:'Synthetic Marble Buyer',contact:'Example Customer, Doha'});
   const standard={customer:c.id,currency:'USD',vat:0,terms:'',until,items:lines.map(i=>({...i,qty:1}))};
   const q=await call('save',standard);
@@ -42,6 +52,7 @@ try{
   await reject('save',{...draft,vat:0},/Unit rates/);
   await reject('save',{...draft,items:[{...lines[0],qty:1}]},/quantities/);
   await reject('save',{...draft,items:[{...lines[0],price:-1}]},/Check/);
+  await reject('save',{...draft,items:[{...lines[0],price:0}]},/positive unit rate/);
   await reject('save',{...draft,items:[{...lines[0],unit:''}]},/Specify/);
   await reject('save',{...draft,items:[lines[0],{...lines[0],name:'  EXAMPLE  White '} ]},/Equivalent/);
   await reject('save',{...draft,terms:'Payment link: https://example.invalid'},/Remove/);
@@ -50,7 +61,7 @@ try{
   assert.equal(doc.total,null);assert.equal(doc.subtotal,null);assert.equal(doc.vat,null);
   assert.equal(doc.items.length,6);assert.equal(doc.items[3].unit,'m²');assert.ok(doc.items.every(i=>!('qty'in i)&&!('amount'in i)));
   assert.equal((await call('sales',{scope:'Quote'}))[0].total,null);
-  assert.equal((await call('sales',{scope:'Quote',quotation_api:1})).length,0);
+  assert.ok((await call('sales',{scope:'Quote',quotation_api:1})).every(x=>x.quotation_type==='standard'));
   await assert.rejects(call('detail',{...q,quotation_api:1}),/Update Mukorob/);
   await reject('approve',number(doc),/Commercial review/);
   await reject('invoice',number(doc),/cannot be invoiced/);
@@ -84,6 +95,13 @@ try{
   assert.deepEqual((await call('detail',source)).items,src.items);
   await call('approve',number(quantity));quantity=await call('detail',qty);await call('issue',number(quantity));quantity=await call('detail',qty);
   await reject('invoice',{...number(quantity),until,terms:''},/invoicing authority/);
+  const authorised=await call('save',{...linked,commercial_review:{...review,invoice_authority:true}});
+  let authorisedDoc=await call('detail',authorised);await call('approve',number(authorisedDoc));authorisedDoc=await call('detail',authorised);
+  await call('issue',number(authorisedDoc));authorisedDoc=await call('detail',authorised);
+  const invoice=await call('invoice',{...number(authorisedDoc),until,terms:'Authorised synthetic transaction'});
+  assert.equal((await call('detail',invoice)).total,200000);
+  assert.equal((await call('reports')).find(x=>x.currency==='USD').billed,200000);
+  assert.equal((await call('detail',source)).total,null);
   const many=await call('save',{...draft,id:undefined,revision:undefined,items:Array.from({length:60},(_,i)=>({...lines[i%6],name:'Synthetic item '+i,unit:i%2?'custom crate':'m³'}))});
   const multi=await pdfText(await call('preview',many));assert.ok(multi.pages.length>1);
   assert.ok(multi.pages.filter(p=>p.includes('Synthetic item')).every(p=>p.includes('Unit rate (USD)')));

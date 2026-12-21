@@ -5,7 +5,7 @@ Target: the existing Mukorob App Back Office module on v0.15.1. This branch is n
 ## Changes
 - Standard and unit-price quotation types are independent of Draft/Approved/Issued state and Indicative/Confirmed pricing. Existing quotations default to standard/confirmed.
 - Rate-only lines have an explicit unit, category, specification, optional small image and price; the stored VAT, subtotal and total are NULL and individual rate lines have no quantity or amount. A duplicate warning requires explicit acknowledgement. No summed unlike rates.
-- Responsive editor, actual PDF.js preview of the generated watermarked PDF, grouped PDF output, repeated table headings, editable company branding and a distinct private commercial-review record.
+- Desktop tabular line editor and mobile labelled cards, positive unit rates, actual PDF.js preview of the generated watermarked PDF, grouped PDF output, repeated table headings, editable company branding and a distinct private commercial-review record.
 - Private commercial review covers supplier reference/date/validity, units/specifications, rates, authority to disclose and seller authority. Preview/export projections exclude the private review. Approval and issue reject unresolved assertions. The user must verify source documents; the application does not itself verify commercial facts.
 - Rate-only records cannot become invoices (RPC guard, not just UI). A linked standard draft requires actual positive quantities and explicit VAT; the selected source line metadata and rate cannot be changed. Finance can invoice only eligible confirmed standard quotations. Linked/facilitator transactions require separately asserted invoicing authority. Existing standard invoice/payment workflow retained.
 - Issued records remain immutable; a linked revision uses the root reference plus -R1, -R2, etc. Reuse starts another customer draft, clears approval/customer terms, quantities and private review and resets pricing to indicative.
@@ -23,7 +23,7 @@ Before any separately approved deployment:
 
 ## Test commands
 - `npm ci`
-- `npm test` (includes `tests/quotation-types-test.mjs`: disposable PGlite/Postgres fixture, legacy 3240.00, six grouped unit rates, no amount, no private review in export, unresolved review, direct-invoice denial, revision/reuse, conversion with 10 MT × 100 and 20 m² × 50 = 2000.00, PDF text/pagination, tenant denial and revocation).
+- `npm test` (includes `tests/quotation-types-test.mjs`: disposable PGlite/Postgres fixture, pre-migration issued record preservation, legacy 3240.00, six grouped unit rates, no amount, no private review in export, unresolved review, direct-invoice denial, revision/reuse, conversion with 10 MT × 100 and 20 m² × 50 = 2000.00, separately authorised invoicing and reporting, PDF text/pagination, tenant denial and revocation).
 - `npx playwright install --with-deps chromium`
 - `npx playwright test tests/backoffice.spec.mjs` (desktop + Pixel 7 viewport, simulated central accounts, local DB; original standard invoicing/payments/support/group sign and new editor/preview/issue/convert).
 - Full integrated workflow and native installer checks still required; do not call synthetic browser emulation a physical Windows or Android test.

@@ -111,6 +111,7 @@ test('Unit rate editor has no monetary totals, blocks duplicates and creates an 
     for(const label of ['Units and specifications verified','Rates verified','Permission to disclose rates','Seller authority verified'])await d.getByLabel(label,{exact:true}).check();
     await click('Preview PDF');await expect(d.getByTitle('Quotation PDF preview')).toBeVisible();
     await click('Close preview');
+    await d.locator('section').evaluate(e=>e.scrollTop=0);
     await page.screenshot({path:testInfo.outputPath('unit-rate-editor.png'),scale:'css'});
     expect(await d.evaluate(n=>n.querySelector('section').scrollWidth<=n.clientWidth+1)).toBeTruthy();
     await click('Save draft');await expect(d.getByText('Unit rates only',{exact:true})).toBeVisible();

@@ -251,8 +251,8 @@ begin
       if price is null or price not between 0 and 100000000 or price<>round(price,2)
         or length(trim(coalesce(row_item->>'name',''))) not between 1 and 180
         or length(category)>120 or length(spec)>400 or length(unit_name)>40 then raise exception 'Check item descriptions, specifications and prices.';end if;
-      if qt='unit_price' and (unit_name='' or row_item ?| array['qty','quantity','amount','total','discount','vat','subtotal','line_amount','line_total','vat_amount']) then
-        raise exception 'Specify the unit without quantities or order amounts.';end if;
+      if qt='unit_price' and (price<=0 or unit_name='' or row_item ?| array['qty','quantity','amount','total','discount','vat','subtotal','line_amount','line_total','vat_amount']) then
+        raise exception 'Specify a positive unit rate and unit without quantities or order amounts.';end if;
       key_text:=lower(regexp_replace(trim(row_item->>'name')||'|'||spec||'|'||unit_name,'[[:space:]]+',' ','g'));
       if key_text=any(keys) and qt='unit_price' and payload->'duplicates_acknowledged' is distinct from 'true'::jsonb then
         raise exception 'Equivalent lines detected. Review and explicitly acknowledge legitimate variants.';end if;
@@ -289,7 +289,7 @@ begin
       'supplier_date',review->>'supplier_date','valid_until',review->>'valid_until','notes',trim(coalesce(review->>'notes','')),
       'units_verified',coalesce(review->'units_verified'='true'::jsonb,false),'rates_verified',coalesce(review->'rates_verified'='true'::jsonb,false),
       'disclosure_authorized',coalesce(review->'disclosure_authorized'='true'::jsonb,false),'seller_authority',coalesce(review->'seller_authority'='true'::jsonb,false),
-      'invoice_authority',coalesce(review->'invoice_authority'='true'::jsonb,false));
+      'invoice_authority',qt='standard' and coalesce(review->'invoice_authority'='true'::jsonb,false));
     if qt='unit_price' and (coalesce(payload->>'terms','')||' '||commercial_data::text) ~* '(bank account|banking details|account number|payment link|https?://|payable to|payment due|payment instructions|IBAN|SWIFT|QR code)' then
       raise exception 'Remove bank details, payment instructions and links from rate-only terms.';end if;
     brand:=mk_office.company_brand(tenant);

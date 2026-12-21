@@ -203,7 +203,10 @@ async function launch(mine){
     const vat=field(top,'VAT %',doc.vat??'','number'),until=field(top,'Valid through',doc.valid_until||dateIn(30),'date');
     if(!doc.quotation_type)vat.value=doc.vat??0;
     const indicator=el(body,'p','','mk-rate-banner');
-    const items=el(body,'div'),entries=[];
+    const columnHead=el(body,'div','','mk-quote-columns');
+    const columnLabels=['Product','Category','Specification','Unit','Quantity','Rate'];
+    const headings=columnLabels.map(label=>el(columnHead,'strong',label));
+    const items=el(body,'div','','mk-quote-lines'),entries=[];
     const controls=row(body),summary=el(body,'p','','mk-total'),warn=el(body,'p','','mk-quote-warning');
     const duplicateAck=field(body,'I confirm equivalent lines are intentional',false,'checkbox');
     const commercial=doc.commercial||{};
@@ -249,8 +252,11 @@ async function launch(mine){
       vat.parentElement.hidden=unit;taxBasis.parentElement.hidden=!unit;
       terms.parentElement.firstChild.textContent=unit?'Customer-facing non-payment terms':'Terms, delivery and payment instructions';
       privateBox.hidden=!(unit||linked||doc.reused_from||facilitator.checked);
+      const invoiceCheck=checks.find(([k])=>k==='invoice_authority')[1];invoiceCheck.parentElement.hidden=unit;if(unit)invoiceCheck.checked=false;
+      columnHead.classList.toggle('rate-only',unit);headings[4].hidden=unit;
+      items.classList.toggle('rate-only',unit);
       for(const i of entries){
-        i.qty.parentElement.hidden=unit;i.amount.hidden=unit;
+        i.qty.parentElement.hidden=unit;i.amount.hidden=unit;i.price.min=unit?'0.01':'0';
         i.category.parentElement.hidden=false;
         i.spec.parentElement.hidden=false;
         i.unit.parentElement.hidden=false;
@@ -278,15 +284,17 @@ async function launch(mine){
       const unit=field(line,'Unit of measure',customUnit?'custom':item.unit||'','',[['','Select unit'],...unitOptions,['custom','Custom unit']]);
       const custom=field(line,'Custom unit',customUnit?item.unit:'');
       const qty=field(line,'Quantity',item.qty??(current==='standard'&&!linked&&!editing&&!doc.items?1:''),'number'),price=field(line,'Unit price',item.price??'','number');
+      for(const [i,f] of [name,category,spec,unit,qty,price].entries())f.parentElement.classList.add('mk-core-field','mk-core-'+i);
+      custom.parentElement.classList.add('mk-unit-custom');
       name.maxLength=180;category.maxLength=120;spec.maxLength=400;custom.maxLength=40;
       qty.min='0.001';qty.step='0.001';price.min=vat.min='0';price.step=vat.step='.01';vat.max='100';
       const amount=el(line,'span','','mk-line-amount');
       const entry={name,category,spec,unit,custom,qty,price,amount,line,source_index:item.source_index,thumbnail:item.thumbnail||''};entries.push(entry);
       const thumb=el(line,'img');thumb.alt='Product thumbnail';thumb.className='mk-product-thumb';thumb.hidden=!entry.thumbnail;if(entry.thumbnail)thumb.src=entry.thumbnail;
       if(!linked){
-        const upload=field(line,'Optional thumbnail (PNG/JPEG, max 12 KB)','','file');upload.accept='image/png,image/jpeg';
+        const upload=field(line,'Optional thumbnail (PNG/JPEG, max 12 KB)','','file');upload.parentElement.classList.add('mk-thumb-upload');upload.accept='image/png,image/jpeg';
         upload.onchange=async()=>{try{entry.thumbnail=await imageData(upload.files[0],12000);thumb.src=entry.thumbnail;thumb.hidden=false;}catch(e){status.textContent=e.message;upload.value='';}};
-        btn(line,'Clear thumbnail',()=>{entry.thumbnail='';thumb.removeAttribute('src');thumb.hidden=true;upload.value='';});
+        btn(line,'Clear thumbnail',()=>{entry.thumbnail='';thumb.removeAttribute('src');thumb.hidden=true;upload.value='';}).classList.add('mk-thumb-clear');
       }
       const update=(reset=true)=>{if(reset)invalidateReview();amount.textContent=current==='unit_price'?'':!qty.value||price.value===''?'':money(Math.round(Math.round(+qty.value*1000)*Math.round(+price.value*100)/1000),currency.value);totals(reset);};
       entry.update=update;
@@ -304,7 +312,7 @@ async function launch(mine){
     if(!linked)btn(controls,'Add line',()=>add());
     if(brand.bradz_logo&&!linked)btn(controls,'Apply Bradz marble terms',()=>{
       if(!confirm('Apply Bradz marble FOB terms and agency disclosure to this draft?'))return;
-      delivery.value='FOB Port of Walvis Bay, Namibia — Incoterms® 2020';disclosure.value=disclosureText;facilitator.checked=true;setMode();
+      delivery.value='FOB Port of Walvis Bay, Namibia — Incoterms® 2020';disclosure.value=disclosureText;facilitator.checked=true;invalidateReview();setMode();
     });
     hint(body,'Save only authorised customer-facing terms. Private supplier references and review are not printed.');
     function payload(){
