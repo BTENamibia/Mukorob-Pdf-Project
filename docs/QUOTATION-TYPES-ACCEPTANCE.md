@@ -1,6 +1,6 @@
 # Phase 0 — quotation types (development acceptance)
  
-Target: the existing Mukorob App Back Office module on v0.15.1. This branch is not a release and must not be merged or deployed without product-owner acceptance.
+Target: upgrade the existing Mukorob App Back Office module from v0.15.1 to release candidate v0.15.2. This branch is not a release and must not be merged or deployed without product-owner acceptance.
 
 ## Changes
 - Standard and unit-price quotation types are independent of Draft/Approved/Issued state and Indicative/Confirmed pricing. Existing quotations default to standard/confirmed.
@@ -42,3 +42,12 @@ Do not edit the live quotation until deployment is separately authorised. Once t
 - Current PDF font is Helvetica/WinAnsi; m², m³, Incoterms® and em dash are supported, other scripts require a separately reviewed Unicode font. Optional logos/thumbnails are capped to keep existing request-size limit (60 KB/12 KB per image; cumulative payload capped).
 - Direct commercial scope grants for other tenants are explicit by the pinned Central Super Admin. Existing parent admin audit stays private; authorised other-company approve scopes can inspect their own audit. No paid infrastructure introduced.
 - Existing report contains issued invoices and recorded receipts, not quotes; no forecast is fabricated. Other quote-sharing/export pathways do not exist in this Back Office source and have not been deployed or end-to-end verified.
+
+## 21 December 2026 — free staging validation and additional defect fix
+- New isolated Supabase Free project (quoted USD 0/month), using synthetic organizations, Auth identities, users, customers, quotes and a synthetic PDF only. The original server-side identity/Cloud/workspace migrations were used for the relevant baseline, omitting central bootstrap-token migrations; no production data was copied into QA.
+- Confirmed all six live Office function body hashes match the original repo migration, and all 74 columns, 20 indexes, RLS settings and 36 non-NOT-NULL constraints match the local baseline. Postgres version differences report NOT NULL constraints separately; column nullability also matched.
+- Read-only scoped commercial recovery snapshot verified by matching all 42 records and aggregate hash on restore in disposable local PGlite. Stored privately outside Git; **not** a complete project backup or Cloud object backup. The six stored PDF objects still require a separate backup. Refresh the snapshot before rollout.
+- Four actual Supabase Auth password sign-ins succeeded; actual authenticated REST/API tests verified pre-migration standard issuance, preservation, old client gate, tenant-grant boundaries, unit-price issuance, invoice denial, cross-tenant export denial and private review exclusion.
+- Real Storage upload, exact recipient resolution, authenticated recipient PDF retrieval (byte hash), third-party denial and share revocation were tested. A previously retrieved URL could serve a stale cached response after revocation; a fresh unique download URL was denied. v0.15.2 requests every private Cloud PDF via a unique authenticated URL with no-store browser caching, rechecks the live Share record before opening, and sets new object cache age to zero. Real API tests of fresh URLs following revocation passed. An already-downloaded copy cannot be recalled; old cached URL responses may remain until expiry, so do not claim server-side recall of previous downloads.
+- The staging security advisor reported the existing leaked-password-protection and document-view SECURITY DEFINER advisories; no quotation-specific advisor warnings. The latter function is an intentional existing interface; review separately without weakening Free Testing Mode.
+- Actual physical device acceptance and full recovery/maintenance coordination remain prerequisites to public production release.

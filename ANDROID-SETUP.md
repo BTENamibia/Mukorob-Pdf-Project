@@ -4,7 +4,7 @@ The app uses the blue Mukorob M. Version 0.15.1 changes the display name from Mu
 
 ## Installed web app or home screen shortcut
 
-1. Save open work and reopen the existing app online. In Download Centre, check for version 0.15.1 or later.
+1. Save open work and reopen the existing app online. In Download Centre, check for version 0.15.2 or later.
 2. If Chrome offers to update the app name, confirm the name and the site address. A shortcut can retain the title it was given when first pinned.
 3. To add a shortcut, open [Mukorob App](https://btenamibia.github.io/Mukorob-Pdf-Project/) in the same Chrome profile. Choose **Add to Home screen** or **Install app**. If Chrome offers a name field, enter **Mukorob App**.
 4. Verify that you can sign in and see your saved work. Keep your original installation and browser data.

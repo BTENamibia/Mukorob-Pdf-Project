@@ -1,4 +1,5 @@
 import {remember,forget,trusted,unlock} from './offline.js';
+import {fetchPrivateCloudPdf} from './cloud-download.mjs';
 /* Mukorob PDF — central Supabase identity bridge.
    IndexedDB remains the offline cache; Supabase Auth is the cross-device identity. */
 (() => {
@@ -777,7 +778,13 @@ import {remember,forget,trusted,unlock} from './offline.js';
     check.onclick=()=>run(false);reconnect.onclick=()=>run(true);close.onclick=()=>d.close();d.onclose=()=>d.remove();document.body.append(d);d.showModal();
   }
   document.querySelector('#btnAccountSettings')?.addEventListener('click',openAccountSettings);
-  window.MukorobSupabase = {get client(){return client;}, centralLogin, centralLogout, restoreCentral, provisionUser, refreshCentralUsers, loadDirectory};
+  async function downloadPrivatePdf(path,expectedUser){
+    if(!client||A.state.auth.user?.authProvider!=='supabase'||A.state.auth.user?.authUserId!==expectedUser)throw Error('Central account changed. Reconnect and retry.');
+    const blob=await fetchPrivateCloudPdf({baseUrl:SUPABASE_URL,apiKey:SUPABASE_KEY,auth:client.auth,expectedUser,path});
+    if(A.state.auth.user?.authProvider!=='supabase'||A.state.auth.user?.authUserId!==expectedUser)throw Error('Account changed.');
+    return blob;
+  }
+  window.MukorobSupabase = {get client(){return client;}, downloadPrivatePdf, centralLogin, centralLogout, restoreCentral, provisionUser, refreshCentralUsers, loadDirectory};
 
   function connectivity(){
     A.$('#btnUnlock').hidden=navigator.onLine&&!!client;

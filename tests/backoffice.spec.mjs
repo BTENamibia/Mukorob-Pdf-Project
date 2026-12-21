@@ -43,19 +43,18 @@ test('Internal sales, receipts, support and owner controls use database rules',a
 });
 test('Group Sign verifies the snapshot, collects a typed acknowledgement and renders the completion page',async({page})=>{
   const pdf=await PDFDocument.create();pdf.addPage([240,280]);const bytes=Array.from(await pdf.save());
+  await page.route('**/storage/v1/object/authenticated/mukorob-cloud/**',route=>route.fulfill({status:200,contentType:'application/pdf',headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'apikey,authorization'},body:Buffer.from(bytes)}));
   await page.addInitScript(bytes=>{
     const user={id:'internal'};
-    const blob=new Blob([new Uint8Array(bytes)],{type:'application/pdf'});
     window.testPerson={name:'Example Person',user:'member'};
     window.supabase={createClient:()=>({
-      auth:{getSession:async()=>({data:{session:{user}}}),getUser:async()=>({data:{user}})},
+      auth:{getSession:async()=>({data:{session:{user,access_token:'synthetic-test-token'}}}),getUser:async()=>({data:{user}})},
       from:()=>({select(){return this},eq(){return this},maybeSingle:async()=>({data:{id:user.id,user_id:'member',full_name:'Example Person',role:'staff',active:true}}),
         then(resolve){resolve({data:[{organizations:{status:'active'},permissions:{open:true,signature:true,download:true}}]});}}),
-      storage:{from:()=>({download:async()=>({data:blob})})},
       rpc:async(name,{op,payload}={})=>{
         if(name!=='mk_group_sign')return {data:[]};
         const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new Uint8Array(bytes))),x=>x.toString(16).padStart(2,'0')).join('');
-        const env={id:'sample',mark:'Both',name:'Sample.pdf',deadline:'2099-04-01',digest,people:[window.testPerson],total:1,done:0,owner:!!window.testOwner};
+        const env={id:'sample',mark:'Both',name:'Sample.pdf',path:'internal/sample.pdf',deadline:'2099-04-01',digest,people:[window.testPerson],total:1,done:0,owner:!!window.testOwner};
         if(op==='list')return {data:[env]};
         if(op==='sign'&&payload.signature===window.testPerson.name&&payload.digest===digest&&payload.consent){
           Object.assign(window.testPerson,payload,{signed:'2026-12-16'});return {data:{ok:true}};

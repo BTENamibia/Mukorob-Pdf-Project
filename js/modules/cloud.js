@@ -116,7 +116,7 @@ async function cloud(mode='cloud'){
      for(const a of attachments){
        if(!a.file)continue;
        await check();a.path=uid+'/'+crypto.randomUUID()+'--'+a.name;
-       const saved=await store.upload(a.path,a.file,{contentType:'application/pdf',upsert:false});
+       const saved=await store.upload(a.path,a.file,{contentType:'application/pdf',cacheControl:'0',upsert:false});
        if(saved.error)throw saved.error;uploads++;
      }
      await check();
@@ -172,7 +172,7 @@ async function cloud(mode='cloud'){
    add('strong',r.subject||r.name,row);if(r.message)add('p',r.message,row);add('span',r.name+' · '+(r.revoked?'Revoked':valid?'Expires '+new Date(r.expires_at).toLocaleString():'Expired'),row);
  if(direction==='Inbox'&&readIds?.has(r.id))add('span','Read',row);
  else if(direction==='Inbox'&&valid&&readIds){const read=add('button','Mark as read',row);read.onclick=()=>run(async()=>{const result=await c.from('mk_share_reads').insert({share_id:r.id});if(result.error&&result.error.code!=='23505')throw result.error;read.disabled=true;read.textContent='Read';row.dataset.unread='false';search.oninput();await pollShare();});}
- if(direction==='Inbox'&&valid){const b=add('button','Open shared PDF',row);b.onclick=()=>run(async()=>{if(!A.requirePermission('open'))return;const result=await withTimeout(store.download(r.source_path),60000);if(result.error)throw result.error;if(A.state.auth.user?.authUserId!==uid)throw Error('Account changed.');await A.openFile(new File([result.data],r.name,{type:'application/pdf'}));d.close();});}
+ if(direction==='Inbox'&&valid){const b=add('button','Open shared PDF',row);b.onclick=()=>run(async()=>{if(!A.requirePermission('open'))return;const fresh=await withTimeout(c.from('mk_cloud_shares').select('id,recipient_id,source_path,revoked,expires_at').eq('id',r.id).single());if(fresh.error||!fresh.data||fresh.data.recipient_id!==uid||fresh.data.revoked||Date.parse(fresh.data.expires_at)<=Date.now()||fresh.data.source_path!==r.source_path)throw Error('Shared PDF access expired or was revoked. Refresh messages.');const blob=await withTimeout(window.MukorobSupabase.downloadPrivatePdf(r.source_path,uid),60000);if(A.state.auth.user?.authUserId!==uid)throw Error('Account changed.');await A.openFile(new File([blob],r.name,{type:'application/pdf'}));d.close();});}
  if(direction==='Sent'&&valid){const b=add('button','Revoke',row);b.onclick=()=>run(async()=>{if(!confirm('Revoke future access? Previously downloaded copies cannot be recalled.'))return;const result=await c.from('mk_cloud_shares').update({revoked:true}).eq('id',r.id).select('id').single();if(result.error)throw result.error;await shares(page);});}
  }}
  if(page)add('button','Newer messages',list).onclick=()=>run(()=>shares(page-1));
@@ -304,10 +304,9 @@ async function cloud(mode='cloud'){
      add('button','Open',row).onclick=()=>run(async()=>{
        if(!A.requirePermission('open'))return;
        await membership(m,doc.department_id);
-       const data=await withTimeout(store.download(doc.source_path),60000);
-       if(data.error)throw data.error;
+       const blob=await withTimeout(window.MukorobSupabase.downloadPrivatePdf(doc.source_path,uid),60000);
        checkAccount();
-       await A.openFile(new File([data.data],doc.name,{type:'application/pdf'}));d.close();
+       await A.openFile(new File([blob],doc.name,{type:'application/pdf'}));d.close();
      });
      if(!extended)continue;
      const toggle=add('button','Review & history',row);
@@ -356,7 +355,7 @@ async function cloud(mode='cloud'){
   const {data,error}=await withTimeout(store.list(uid,{limit:50,offset,sortBy:{column:'created_at',order:'desc'}}));if(error)throw error;
   if(!d.open||A.state.auth.user?.authUserId!==uid)throw Error('Account changed. Reopen Cloud.');
   list.replaceChildren();if(!data.length)add('p','No cloud PDFs on this page.',list);
-  for(const f of data){if(!f.id||!f.name.endsWith('.pdf')||/^[0-9a-f-]{36}--editable\.pdf$/.test(f.name))continue;const row=add('div','',list);row.className='mk-cloud-row';const name=f.name.replace(/^[0-9a-f-]{36}--/,'');add('span',name+' ',row);const publish=add('button','Publish to company',row);publish.onclick=()=>run(()=>choosePublication(name,uid+'/'+f.name));const share=add('button','Share',row);share.onclick=()=>compose(name,uid+'/'+f.name);const b=add('button','Open',row);b.onclick=()=>run(async()=>{if(!A.requirePermission('open'))return;const {data,error}=await withTimeout(store.download(uid+'/'+f.name),60000);if(error)throw error;const session=await withTimeout(c.auth.getUser());if(session.error||session.data.user?.id!==uid||A.state.auth.user?.authProvider!=='supabase')throw Error('Account changed.');await A.openFile(new File([data],name,{type:'application/pdf'}));d.close();});}
+  for(const f of data){if(!f.id||!f.name.endsWith('.pdf')||/^[0-9a-f-]{36}--editable\.pdf$/.test(f.name))continue;const row=add('div','',list);row.className='mk-cloud-row';const name=f.name.replace(/^[0-9a-f-]{36}--/,'');add('span',name+' ',row);const publish=add('button','Publish to company',row);publish.onclick=()=>run(()=>choosePublication(name,uid+'/'+f.name));const share=add('button','Share',row);share.onclick=()=>compose(name,uid+'/'+f.name);const b=add('button','Open',row);b.onclick=()=>run(async()=>{if(!A.requirePermission('open'))return;const data=await withTimeout(window.MukorobSupabase.downloadPrivatePdf(uid+'/'+f.name,uid),60000);const session=await withTimeout(c.auth.getUser());if(session.error||session.data.user?.id!==uid||A.state.auth.user?.authProvider!=='supabase')throw Error('Account changed.');await A.openFile(new File([data],name,{type:'application/pdf'}));d.close();});}
   search.oninput();
   const prev=add('button','Previous',list),next=add('button','Next',list);prev.disabled=offset===0;next.disabled=data.length<50;prev.onclick=()=>run(async()=>{offset=Math.max(0,offset-50);await refresh();});next.onclick=()=>run(async()=>{offset+=50;await refresh();});
  }
@@ -367,7 +366,7 @@ async function cloud(mode='cloud'){
  const bytes=await A.buildWorkingPdfBytes();if(!bytes)throw Error('PDF export failed.');
  if(bytes.byteLength>52428800)throw Error('Pilot supports PDFs up to 50 MB.');
  const {data,error}=await withTimeout(c.auth.getUser());if(error||data.user?.id!==uid||A.state.auth.user?.authUserId!==uid||A.state.auth.user?.id!==owner||A.state.fileHash!==hash||A.state.fileBytesForExport!==source)throw Error('Document or account changed. Retry saving.');
- const {error:uploadError}=await store.upload(uid+'/'+crypto.randomUUID()+'--'+name,new Blob([bytes],{type:'application/pdf'}),{contentType:'application/pdf',upsert:false});if(uploadError)throw uploadError;
+ const {error:uploadError}=await store.upload(uid+'/'+crypto.randomUUID()+'--'+name,new Blob([bytes],{type:'application/pdf'}),{contentType:'application/pdf',cacheControl:'0',upsert:false});if(uploadError)throw uploadError;
  status.textContent='Saved to Cloud.';offset=0;await refresh();});
  editable.onclick=()=>run(async()=>{
  const source=A.state.fileBytesForExport;if(!source)throw Error('Open a PDF first.');
@@ -377,7 +376,7 @@ async function cloud(mode='cloud'){
  const name=(A.state.fileName||'Document.pdf').slice(0,200),id=crypto.randomUUID(),source_path=uid+'/'+id+'--editable.pdf';
  if(source.byteLength>52428800||new Blob([JSON.stringify(annotations)]).size>2097152)throw Error('Editable copy exceeds pilot limits.');
  if(!confirm('Save the editable source and annotations privately to Cloud?'))return;
- const {error}=await store.upload(source_path,new Blob([source],{type:'application/pdf'}),{contentType:'application/pdf',upsert:false});if(error)throw error;
+ const {error}=await store.upload(source_path,new Blob([source],{type:'application/pdf'}),{contentType:'application/pdf',cacheControl:'0',upsert:false});if(error)throw error;
  if(A.state.auth.user?.authUserId!==uid)throw Error('Account changed after source upload.');
  const parentMatch=/^library-cloud-([0-9a-f-]{36})$/i.exec(A.state.fileHash||'');
  const result=await c.from('mk_cloud_checkpoints').insert({id,name,source_path,annotations,rotations,...(parentMatch?{parent_id:parentMatch[1]}:{})});
@@ -410,9 +409,9 @@ async function cloud(mode='cloud'){
  if(A.state.auth.user?.authUserId!==uid)throw Error('Account changed.');
  const {annotations,rotations}=detail.data;
  for(const a of annotations)if(!A.requirePermission(a.type==='signature'?'signature':a.type==='stamp'?'stamp':'annotate'))return;
- const result=await withTimeout(store.download(r.source_path),60000);if(result.error)throw result.error;
+ const blob=await withTimeout(window.MukorobSupabase.downloadPrivatePdf(r.source_path,uid),60000);
  if(A.state.auth.user?.authUserId!==uid)throw Error('Account changed.');
- await A.openFile(new File([result.data],r.name,{type:'application/pdf'}),null,{docId:'cloud-'+r.id,userId:A.currentUserId(),workingAnnotations:annotations,workingRotations:rotations});d.close();
+ await A.openFile(new File([blob],r.name,{type:'application/pdf'}),null,{docId:'cloud-'+r.id,userId:A.currentUserId(),workingAnnotations:annotations,workingRotations:rotations});d.close();
  });}
  const back=add('button','Back to PDF snapshots',list);back.onclick=()=>run(refresh);search.oninput();
  };
