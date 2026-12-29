@@ -52,9 +52,9 @@ function normalizedToPdfPoints(rect, pageWidthPt, pageHeightPt, rotation = 0) {
   const rot = ((Number(rotation) || 0) % 360 + 360) % 360;
 
   const point = (nx, ny) => {
-    if (rot === 90) return { x: (1 - ny) * W, y: nx * H };
+    if (rot === 90) return { x: ny * W, y: nx * H };
     if (rot === 180) return { x: (1 - nx) * W, y: ny * H };
-    if (rot === 270) return { x: ny * W, y: (1 - nx) * H };
+    if (rot === 270) return { x: (1 - ny) * W, y: (1 - nx) * H };
     return { x: nx * W, y: (1 - ny) * H };
   };
 

@@ -10,6 +10,7 @@ import './modules/update-manager.js';
 import './modules/supabase-auth.js';
 import './modules/document-tools.js?rev=download-r2';
 import './modules/scanner.js';
+import './modules/device-share.js';
 
 import './modules/reader-controls.js';
 

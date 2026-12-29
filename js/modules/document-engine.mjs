@@ -15,21 +15,32 @@ export function pageIndices(input, count) {
 
 export function visiblePoint(x, y, width, height, rotation=0) {
   switch (((rotation % 360)+360)%360) {
-    case 90: return {x:width-y, y:x};
-    case 180: return {x:width-x, y:height-y};
-    case 270: return {x:y, y:height-x};
+    case 90: return {x:y, y:x};
+    case 180: return {x:width-x, y};
+    case 270: return {x:width-y, y:height-x};
     default: return {x, y:height-y};
   }
 }
 
-export async function exportWorkingPdf(lib, bytes, rotations, annotations) {
+// Match PDF.js's visible sheet, including scanners whose crop exceeds the media box.
+// The reader passes the actual page.view. Standalone exports use the same intersection.
+function visibleBox(page,view) {
+  if(view?.length===4)return {x:view[0],y:view[1],width:view[2]-view[0],height:view[3]-view[1]};
+  const bounds=({x,y,width,height})=>[Math.min(x,x+width),Math.min(y,y+height),Math.max(x,x+width),Math.max(y,y+height)];
+  const media=bounds(page.getMediaBox()),crop=bounds(page.getCropBox());
+  const left=Math.max(media[0],crop[0]),bottom=Math.max(media[1],crop[1]);
+  const right=Math.min(media[2],crop[2]),top=Math.min(media[3],crop[3]);
+  return visibleBox(page,right>left && top>bottom?[left,bottom,right,top]:media);
+}
+
+export async function exportWorkingPdf(lib, bytes, rotations, annotations, pageViews) {
   const doc=await lib.PDFDocument.load(bytes);
   const font=annotations.some(a=>a.type==='signature'&&!a.src)?await doc.embedFont(lib.StandardFonts.HelveticaOblique):null;
   const regular=annotations.some(a=>(a.type==='note'||a.type==='text')&&a.text)?await doc.embedFont(lib.StandardFonts.Helvetica):null;
   const images=new Map();
   for(const [index,page] of doc.getPages().entries()) {
     const r=rotations.get(index+1);if(typeof r==='number')page.setRotation(lib.degrees(r));
-    const rotation=page.getRotation().angle,{x:cropX,y:cropY,width,height}=page.getCropBox();
+    const rotation=page.getRotation().angle,{x:cropX,y:cropY,width,height}=visibleBox(page,pageViews?.get(index+1)?.view);
     const swapped=Math.abs(rotation%180)===90,W=swapped?height:width,H=swapped?width:height;
     const point=(x,y)=>{const p=visiblePoint(x*W,y*H,width,height,rotation);return {x:p.x+cropX,y:p.y+cropY};};
     for(const a of annotations.filter(a=>a.page===index+1)) {
@@ -76,7 +87,7 @@ export async function decoratePdf(lib, bytes, {pages='all', watermark='', number
   const doc = await lib.PDFDocument.load(bytes), font = await doc.embedFont(lib.StandardFonts.Helvetica);
   const indices = pageIndices(pages, doc.getPageCount());
   indices.forEach((index, sequence) => {
-    const page = doc.getPage(index), {x:left,y:bottom,width,height} = page.getCropBox(), rotation = page.getRotation().angle;
+    const page = doc.getPage(index), {x:left,y:bottom,width,height} = visibleBox(page), rotation = page.getRotation().angle;
     const point=(x,y)=>{
       const p=visiblePoint(x,y,width,height,rotation);
       return {x:left+p.x,y:bottom+p.y};

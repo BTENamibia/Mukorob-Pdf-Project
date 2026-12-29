@@ -11,7 +11,9 @@ const locked=form.createTextField('Reference');locked.setText('BTE-001');locked.
 const bytes=await doc.save();
 assert.deepEqual(pageIndices('1,2-2,1',2),[0,1]);assert.deepEqual(pageIndices('all',2),[0,1]);
 for(const bad of ['0','3','2-1','1,,2','1.5','foo'])assert.throws(()=>pageIndices(bad,2));
-assert.deepEqual(visiblePoint(10,20,600,800,90),{x:580,y:10});
+assert.deepEqual(visiblePoint(10,20,600,800,90),{x:20,y:10});
+assert.deepEqual(visiblePoint(10,20,600,800,180),{x:590,y:20});
+assert.deepEqual(visiblePoint(10,20,600,800,270),{x:580,y:790});
 const filled=await fillForm(lib,bytes,{'Full name':'Bradz Trading Enterprises CC',Approved:true,Office:'Windhoek',Reference:'changed'});
 const reopened=await lib.PDFDocument.load(filled);assert.equal(reopened.getForm().getTextField('Full name').getText(),'Bradz Trading Enterprises CC');
 assert.equal(reopened.getForm().getCheckBox('Approved').isChecked(),true);assert.deepEqual(reopened.getForm().getDropdown('Office').getSelected(),['Windhoek']);assert.equal(reopened.getForm().getTextField('Reference').getText(),'BTE-001');

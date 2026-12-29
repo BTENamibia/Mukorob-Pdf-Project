@@ -1,15 +1,15 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta name="mukorob-version" content="0.15.2">
+<meta name="mukorob-version" content="0.15.3">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mukorob App</title>
 <meta name="description" content="Use Mukorob App to edit PDFs, convert Office documents, collect signatures and share files.">
 <meta name="theme-color" content="#0B4F8A">
-<link rel="manifest" href="manifest.webmanifest?v=0.15.2">
-<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=0.15.2">
-<link rel="icon" type="image/png" sizes="32x32" href="icons/mukorob-blue-32.png?v=0.15.2">
+<link rel="manifest" href="manifest.webmanifest?v=0.15.3">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=0.15.3">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/mukorob-blue-32.png?v=0.15.3">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/launcher-blue-192.png?blue=15">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -64,6 +64,9 @@
       <button class="icon-btn doc-control" id="btnPdfEdit" title="PDF edit tools" aria-label="PDF edit tools" disabled>✎</button>
       <button class="icon-btn doc-control" id="btnESignature" title="E-signature" aria-label="E-signature" disabled>✒</button>
       <button class="icon-btn doc-control" id="btnCompanyStamp" title="Company stamp" aria-label="Company stamp" disabled>▣</button>
+      <button class="icon-btn doc-control" id="btnDeviceShare" aria-label="Share PDF" title="Share PDF" hidden disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="6" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 10.5 6.8-4m-6.8 7 6.8 4"/></svg>
+      </button>
       <button class="icon-btn doc-control" id="btnDownload" title="Download current PDF (including edits)" aria-label="Download current PDF (including edits)" disabled>↓</button>
       <button class="icon-btn doc-control" id="btnCloseDocument" title="Close document (Esc)" aria-label="Close document" disabled>✕</button>
       <button class="icon-btn doc-control" id="btnFullscreen" title="Fullscreen" aria-label="Fullscreen">⛶</button>
@@ -166,6 +169,7 @@
     <div class="menu-title">PDF tools</div>
     <button id="toolPrint">🖨 <span>Print PDF</span></button>
     <button id="toolESignature">✒ <span>E-signature</span></button>
+    <button id="toolDeviceShare" disabled>↗ <span>Share PDF to…</span></button>
     <button id="toolDownloads">↓ <span>Download Centre</span></button>
     <button id="toolOffice">Office documents &amp; PDF copies</button><button id="toolAI">Mukorob AI</button>
     <button id="toolSupport">? <span>Support Centre &amp; installation</span></button>
@@ -447,8 +451,8 @@
 <script src="vendor/pdf.min.js"></script>
 <script src="vendor/pdf-lib.min.js"></script>
 <script src="js/db.js"></script>
-<script src="js/app-core.js?rev=0.15.2"></script>
+<script src="js/app-core.js?rev=0.15.3"></script>
 <script defer src="js/native-file-bridge.js"></script>
-<script type="module" src="js/app.js?rev=0.15.2"></script>
+<script type="module" src="js/app.js?rev=0.15.3"></script>
 </body>
 </html>

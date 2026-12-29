@@ -1,3 +1,9 @@
+# Mukorob App v0.15.3 · Free Testing Mode
+
+- Correct PDF export coordinates on rotated pages and scanned pages with oversized crop boxes. Preserve unchanged PDF bytes when no edits are needed.
+- Preview the exported PDF and send a file via the device share sheet. Save a local copy where sharing is unavailable.
+- Give the camera the full available width. Find document edges, wait for a steady page and correct perspective locally. Allow manual capture and recovery of the original frame.
+
 # Mukorob App v0.15.2 · Free Testing Mode (release candidate)
 
 - Enhanced Back Office quotation types, rate-only pricing, review and approved issue, quantity conversion, revisions and safe tenant isolation.

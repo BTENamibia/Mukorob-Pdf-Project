@@ -10,9 +10,9 @@ const normalRect = r => {
 const normalizedToPdfPoints = (rect,W,H,rotation=0) => {
   const r=normalRect(rect), rot=((Number(rotation)||0)%360+360)%360;
   const point=(x,y)=>{
-    if(rot===90)return{x:(1-y)*W,y:x*H};
+    if(rot===90)return{x:y*W,y:x*H};
     if(rot===180)return{x:(1-x)*W,y:y*H};
-    if(rot===270)return{x:y*W,y:(1-x)*H};
+    if(rot===270)return{x:(1-y)*W,y:(1-x)*H};
     return{x:x*W,y:(1-y)*H};
   };
   const a=point(r.x,r.y),b=point(r.x+r.w,r.y+r.h);
