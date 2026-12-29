@@ -3,6 +3,10 @@ package com.mukorob.pdf;
 import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
+import android.content.ClipData;
+import androidx.core.content.FileProvider;
+import java.io.File;
+import java.io.FileOutputStream;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.net.Uri;
@@ -39,6 +43,31 @@ public final class MainActivity extends Activity {
     private final ExecutorService writer=Executors.newSingleThreadExecutor();
     private JavaScriptReplyProxy saveReply;
     private OutputStream output;
+    private File outgoing;
+    // Keep the receiver's read grant usable while its app processes the attachment.
+    private void pruneShares(){
+        File[] folders=new File(getCacheDir(),"outgoing-pdfs").listFiles();
+        if(folders==null)return;
+        long cutoff=System.currentTimeMillis()-86400000L;
+        for(File folder:folders){
+            if(folder.lastModified()>=cutoff)continue;
+            File[] files=folder.listFiles();
+            if(files!=null)for(File file:files)file.delete();
+            folder.delete();
+        }
+    }
+    private void openShareSheet(){
+        if(outgoing==null||isFinishing()||isDestroyed()||saveReply==null)return;
+        try{
+            Uri attachment=FileProvider.getUriForFile(this,getPackageName()+".shares",outgoing);
+            Intent send=new Intent(Intent.ACTION_SEND).setType("application/pdf")
+                .putExtra(Intent.EXTRA_STREAM,attachment)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            send.setClipData(ClipData.newUri(getContentResolver(),"PDF",attachment));
+            startActivity(Intent.createChooser(send,"Share PDF"));
+            finishSave("shared");
+        }catch(Exception e){finishSave("error");}
+    }
     private long remaining;
     private boolean waitingForChunk;
     private WebView web;
@@ -52,6 +81,7 @@ public final class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        writer.execute(this::pruneShares);
         assetLoader = new WebViewAssetLoader.Builder()
             .addPathHandler("/assets/",new WebViewAssetLoader.AssetsPathHandler(this)).build();
         web = new WebView(this);
@@ -174,8 +204,10 @@ public final class MainActivity extends Activity {
     private void finishSave(String result){
         JavaScriptReplyProxy reply=saveReply;
         saveReply=null; waitingForChunk=false;
+        File temp=outgoing;outgoing=null;
         OutputStream stream=output;output=null;
         if(stream!=null)writer.execute(()->{try{stream.close();}catch(Exception ignored){}});
+        if(temp!=null&&!"shared".equals(result))writer.execute(()->{temp.delete();temp.getParentFile().delete();});
         if(reply!=null && !isDestroyed())reply.postMessage(result);
     }
     private void requestChunk(){
@@ -202,6 +234,26 @@ public final class MainActivity extends Activity {
                 }
                 if(suffix.isEmpty())throw new IllegalArgumentException();
                 if(!file.toLowerCase(java.util.Locale.ROOT).endsWith(suffix))file+=suffix;
+                if(spec.optBoolean("share",false)){
+                    if(!"application/pdf".equals(mime)||file.length()>200)throw new IllegalArgumentException();
+                    File folder=new File(new File(getCacheDir(),"outgoing-pdfs"),UUID.randomUUID().toString());
+                    File attachment=new File(folder,file);
+                    outgoing=attachment;
+                    writer.execute(()->{
+                        try{
+                            pruneShares();
+                            if(!folder.mkdirs())throw new IllegalStateException();
+                            FileOutputStream dest=new FileOutputStream(attachment);
+                            runOnUiThread(()->{
+                                if(saveReply!=reply||outgoing!=attachment){
+                                    try{dest.close();}catch(Exception ignored){}attachment.delete();return;
+                                }
+                                output=dest;requestChunk();
+                            });
+                        }catch(Exception e){runOnUiThread(()->{if(saveReply==reply)finishSave("error");});}
+                    });
+                    return;
+                }
                 Intent picker=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                     .setType(mime).putExtra(Intent.EXTRA_TITLE,file);
                 startActivityForResult(picker,SAVE_FILE);
@@ -209,6 +261,7 @@ public final class MainActivity extends Activity {
             return;
         }
         if(!waitingForChunk||output==null)return;
+        if("cancel".equals(data)){finishSave("cancelled");return;}
         waitingForChunk=false;
         OutputStream stream=output;
         writer.execute(()->{
@@ -219,7 +272,11 @@ public final class MainActivity extends Activity {
                 stream.write(bytes);remaining-=bytes.length;
                 if(remaining==0){
                     stream.close();
-                    runOnUiThread(()->{output=null;finishSave("saved");});
+                    runOnUiThread(()->{
+                        if(output!=stream)return;
+                        output=null;
+                        if(outgoing!=null)openShareSheet();else finishSave("saved");
+                    });
                 }else runOnUiThread(this::requestChunk);
             }catch(Exception e){runOnUiThread(()->finishSave("error"));}
         });

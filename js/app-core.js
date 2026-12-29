@@ -345,7 +345,7 @@ async function openFile(file, fileHandle = null, checkpoint = null) {
     const first = await doc.getPage(1);
     state.baseViewport = first.getViewport({ scale: 1, rotation:0 });
     state.pageRotations = new Map();
-    for(let i=1;i<=doc.numPages;i++){const page=await doc.getPage(i);state.pageRotations.set(i,page.rotate||0);const dims=page.getViewport({scale:1,rotation:0});state.pageDimensions.set(i,{width:dims.width,height:dims.height});}
+    for(let i=1;i<=doc.numPages;i++){const page=await doc.getPage(i);state.pageRotations.set(i,page.rotate||0);const dims=page.getViewport({scale:1,rotation:0});state.pageDimensions.set(i,{width:dims.width,height:dims.height,view:page.view,originalRotation:page.rotate||0});}
     if(window.innerWidth<=719)state.scale=Math.max(.3,Math.max(240,$('#viewer').clientWidth-40)/state.baseViewport.width);
 
     await buildPageShells();
@@ -387,7 +387,7 @@ async function restoreDraftSource(bytes,rotations=[]) {
   const first=await doc.getPage(1);state.pageRotations=new Map(rotations);
   state.baseViewport=first.getViewport({scale:1,rotation:0});
   if(window.innerWidth<=719)state.scale=Math.max(.3,Math.max(240,$('#viewer').clientWidth-40)/first.getViewport({scale:1,rotation:state.pageRotations.get(1)??first.rotate}).width);
-  for(let i=1;i<=doc.numPages;i++){const page=await doc.getPage(i),dims=page.getViewport({scale:1,rotation:0});state.pageDimensions.set(i,{width:dims.width,height:dims.height});}
+  for(let i=1;i<=doc.numPages;i++){const page=await doc.getPage(i),dims=page.getViewport({scale:1,rotation:0});state.pageDimensions.set(i,{width:dims.width,height:dims.height,view:page.view,originalRotation:page.rotate||0});}
   await buildPageShells();layoutPages();setupObserver();updatePageIndicator();buildThumbnails();
   if(old)try{await old.destroy();}catch(_){}
 }
@@ -647,7 +647,7 @@ function showSaveOptions(){
   const d=document.createElement('dialog');d.className='mk-signing-dialog';
   const h=document.createElement('h3');h.textContent='Save document';d.append(h);
   const p=document.createElement('p');p.textContent='Library and Cloud save PDF snapshots. Recent files remain limited to 20; saved documents are separate.';d.append(p);
-  for(const [label,action] of [['Save to PC',downloadCurrentPdf],['Save to Mukorob Library',saveToDocumentLibrary],['Save to Mukorob Cloud',()=>document.querySelector('#toolCloud')?.click()],['Cancel',()=>{}]]){
+  for(const [label,action] of [['Save to PC',downloadCurrentPdf],['Share PDF to…',()=>$('#toolDeviceShare').click()],['Save to Mukorob Library',saveToDocumentLibrary],['Save to Mukorob Cloud',()=>document.querySelector('#toolCloud')?.click()],['Cancel',()=>{}]]){
     const b=document.createElement('button');b.textContent=label;b.onclick=()=>{d.close();action();};d.append(b);
   }
   d.onclose=()=>d.remove();document.body.append(d);d.showModal();
@@ -2266,14 +2266,15 @@ function applyPermissionUI(){
     '#btnDownload':'download','#btnProperties':'organize','#btnAnnotate':'annotate',
     '#btnExportAnnotated':'annotate','#toolRotateLeft':'edit','#toolRotateRight':'edit','#toolDeletePage':'edit',
     '#toolMovePage':'edit','#toolExtract':'edit','#toolMerge':'edit','#toolSaveAs':'download','#toolProperties':'organize',
-    '#toolDownload':'download','#toolDownloadOriginal':'download'
+    '#toolDeviceShare':'download','#btnDeviceShare':'download','#toolDownload':'download','#toolDownloadOriginal':'download'
   };
   Object.entries(map).forEach(([sel,perm])=>{const el=$(sel);if(!el)return; el.style.display=hasPermission(perm)?'':'none';});
-  for(const id of ['toolRotateLeft','toolRotateRight','toolDeletePage','toolMovePage','toolExtract','toolSaveAs','toolProperties','toolDownload','toolDownloadOriginal','toolPasteAnnotation','toolInsertText','toolCompanyStamp']){const el=document.getElementById(id);if(el)el.disabled=!state.pdfDoc;}
+  for(const id of ['toolRotateLeft','toolRotateRight','toolDeletePage','toolMovePage','toolExtract','toolSaveAs','toolProperties','toolDeviceShare','btnDeviceShare','toolDownload','toolDownloadOriginal','toolPasteAnnotation','toolInsertText','toolCompanyStamp']){const el=document.getElementById(id);if(el)el.disabled=!state.pdfDoc;}
   const exportBtn=$('#btnExportAnnotated');
   if(exportBtn) exportBtn.style.display=(hasPermission('download') && (hasPermission('annotate')||hasPermission('signature')||hasPermission('stamp'))) ? '' : 'none';
   if($('#btnPrint')) $('#btnPrint').disabled=!state.pdfDoc || !hasPermission('print');
   if($('#btnPrintMobile')) { $('#btnPrintMobile').style.display=hasPermission('print')?'':'none'; $('#btnPrintMobile').disabled=!state.pdfDoc || !hasPermission('print'); }
+  if($('#btnDeviceShare')) $('#btnDeviceShare').hidden=!state.pdfDoc||!hasPermission('download');
   if($('#btnDownload')) $('#btnDownload').disabled=!state.pdfDoc || !hasPermission('download');
   for(const id of ['#btnRotateLeft','#btnRotateRight']) if($(id)) $(id).disabled=!state.pdfDoc || !hasPermission('edit');
   if($('#btnPdfEdit')) $('#btnPdfEdit').disabled=!state.pdfDoc || !hasPermission('edit');
@@ -2551,7 +2552,7 @@ renderPage=function(pageNum,force=false){
     try{
       if(!valid())return;
       const page=await doc.getPage(pageNum);if(!valid())return;
-      const base=page.getViewport({scale:1,rotation:0});state.pageDimensions.set(pageNum,{width:base.width,height:base.height});
+      const base=page.getViewport({scale:1,rotation:0});state.pageDimensions.set(pageNum,{width:base.width,height:base.height,view:page.view,originalRotation:page.rotate||0});
       const cssViewport=page.getViewport({scale,rotation:rot});
       // Native device resolution with a strict per-page bitmap budget.
       const maxPixels=window.innerWidth<720?6_000_000:12_000_000;
@@ -2605,7 +2606,9 @@ const rotateCurrentPageAnticlockwise = () => rotateCurrentPageAccurate(-90);
 const rotateCurrentPageClockwise = () => rotateCurrentPageAccurate(90);
 
 function hasRotationEdits() {
-  for (const r of state.pageRotations.values()) if ((Number(r)||0) % 360 !== 0) return true;
+  for(const [n,r] of state.pageRotations){
+    if(((r||0)-(state.pageDimensions.get(n)?.originalRotation||0))%360!==0)return true;
+  }
   return false;
 }
 async function saveCurrentPdfWithRotations(suggestedName){
@@ -2676,7 +2679,10 @@ async function buildWorkingPdfBytes() {
   if(!window.MukorobPdfEngine)throw new Error('Document tools are still loading.');
   const annotations=structuredClone(state.annotations);
   const rotations=new Map(state.pageRotations);
-  const bytes=await window.MukorobPdfEngine.exportWorkingPdf(PDFLib,state.fileBytesForExport,rotations,annotations);
+  const source=state.fileBytesForExport,owner=state.auth.user;
+  if(!annotations.length&&!hasRotationEdits())return new Uint8Array(source).slice();
+  const bytes=await window.MukorobPdfEngine.exportWorkingPdf(PDFLib,source,rotations,annotations,state.pageDimensions);
+  if(source!==state.fileBytesForExport||owner!==state.auth.user)throw Error('Document or account changed during export.');
   return bytes;
 }
 
@@ -2808,7 +2814,7 @@ window.addEventListener('DOMContentLoaded',()=>{
 window.MukorobApp = {
   state, $, documentPermissions:MUKOROB_PERMISSIONS, renderUserList, consumePendingLaunchFiles, toast, requirePermission, hasPermission, currentUserId, db: MukorobDB,
   openFile, closeDocument, restoreDraftSource, renderPage, setScale, fitWidth, fitPage, drawAnnotationsForPage, persistAnnotations,
-  saveBytesAs, buildWorkingPdfBytes, hasWorkingEdits, writeAudit, loadSettings,
+  saveBytesAs, buildWorkingPdfBytes, hasWorkingEdits, canExportWorkingPdf, writeAudit, loadSettings,
   saveSettings, applySettings, updateZoomControls, buildThumbnails, highlightCurrentThumb,
   getUser, normalizeId, randomToken, hashPassword, makePasswordRecord,
   loadPdfLibDocument, makeFileFromBytes, getCurrentUserRecent, renderRecentList

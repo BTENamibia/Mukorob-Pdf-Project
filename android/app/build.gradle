@@ -7,12 +7,15 @@ android {
         applicationId 'com.mukorob.pdf'
         minSdk 26
         targetSdk 35
-        versionCode 152
-        versionName '0.15.2'
+        versionCode 153
+        versionName '0.15.3'
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
-dependencies { implementation 'androidx.webkit:webkit:1.12.1' }
+dependencies {
+    implementation 'androidx.webkit:webkit:1.12.1'
+    implementation 'androidx.core:core:1.13.1'
+}
 
 /* The signed/web-tested application is bundled locally, rather than loading
    an arbitrary remote website. User PDFs are supplied through content URIs. */

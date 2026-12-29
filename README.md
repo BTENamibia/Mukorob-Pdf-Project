@@ -1,8 +1,10 @@
-# Mukorob App v0.15.2 · Free Testing Mode
+# Mukorob App v0.15.3 · Free Testing Mode
+
+[Mobile release checks](docs/RELEASE-0.15.3.md) cover signature positioning, on-device PDF sharing and automatic document capture.
 
 [Open Mukorob App](https://btenamibia.github.io/Mukorob-Pdf-Project/) · [Mobile setup](ANDROID-SETUP.md)
 
-**v0.15.2 release candidate:** Standard and unit-price quotations, private commercial review, editable company branding, scoped company access, protected quotation conversion, and non-cached private Cloud downloads. See [Phase 0 acceptance](docs/QUOTATION-TYPES-ACCEPTANCE.md). Deploy only with the matching database migration.
+**v0.15.2 quotations** Standard and unit-price quotations, private commercial review, editable company branding, scoped company access, protected quotation conversion, and non-cached private Cloud downloads. See [Phase 0 acceptance](docs/QUOTATION-TYPES-ACCEPTANCE.md). Deploy only with the matching database migration.
 
 **Mukorob PDF is now Mukorob App.** The name covers PDF and Office tools, Mukorob Share, Mukorob AI and Back Office. The blue M and Bradz business stationery stay the same.
 

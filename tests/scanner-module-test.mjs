@@ -6,3 +6,13 @@ assert.ok(source.includes('pages.splice(index,1)'),'Captured pages can be remove
 assert.ok(source.includes('page.rotation=(page.rotation+90)%360'),'Captured pages can be rotated');
 assert.ok(source.includes('mkScannerEnhance'),'Document enhancement control exists');
 console.log('Scanner module structural checks passed.');
+const {shutter,detectPage}=await import('../js/modules/scan-edges.mjs');
+const quad=[{x:.12,y:.20},{x:.83,y:.19},{x:.81,y:.82},{x:.14,y:.80}];
+const trigger=shutter();
+for(let i=0;i<16;i++)assert.equal(trigger(quad.map(p=>({...p,x:p.x+(i%2)*.08})),i*180),'steady');
+for(let i=0;i<5;i++)assert.equal(trigger(quad,3000+i*180),'steady');
+assert.equal(trigger(quad,4000),'capture');
+assert.equal(trigger(quad,5000),'next');
+const data=new Uint8ClampedArray(200*160*4);
+for(let y=10;y<140;y++)for(let x=60;x<200;x++)data.fill(225,(y*200+x)*4,(y*200+x+1)*4);
+assert.equal(detectPage({data,width:200,height:160}),null,'Reject clipped sheets');
